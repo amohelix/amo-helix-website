@@ -14,7 +14,119 @@ const clean = (value, max = 2000) =>
     .slice(0, max);
 
 const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const URL_PATTERN = /(?:https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|co|io|biz|info)(?:\/|\b))/i;
+const HTML_PATTERN = /<[^>]+>|javascript\s*:/i;
 const DEFAULT_PILOT_REQUEST_TO = "frameleads@gmail.com";
+
+const spamSignals = (lead) => {
+  const fields = [lead.name, lead.company, lead.role, lead.workflow];
+  const joined = fields.join(" ");
+  let score = 0;
+  const reasons = [];
+
+  if (fields.some((value) => URL_PATTERN.test(value))) {
+    score += 5;
+    reasons.push("url_in_form_field");
+  }
+  if (fields.some((value) => HTML_PATTERN.test(value))) {
+    score += 5;
+    reasons.push("markup_or_script_in_form_field");
+  }
+  if ((joined.match(/https?:\/\//gi) || []).length > 1) {
+    score += 2;
+    reasons.push("multiple_urls");
+  }
+  if (/\b(?:viagra|casino|crypto|seo service|backlink)\b/i.test(joined)) {
+    score += 4;
+    reasons.push("spam_keyword");
+  }
+  if (/(.)\1{8,}/.test(joined.replace(/\s/g, ""))) {
+    score += 2;
+    reasons.push("repeated_character_noise");
+  }
+
+  return { score, reasons };
+};
+
+async function checkRateLimit(env, ip) {
+  if (!env.PILOT_REQUESTS_DB || !ip) return false;
+  try {
+    await env.PILOT_REQUESTS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS pilot_request_rate_limits (
+        ip TEXT NOT NULL,
+        window_start TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (ip, window_start)
+      )`
+    ).run();
+    const windowStart = new Date(Math.floor(Date.now() / 3600000) * 3600000).toISOString();
+    const row = await env.PILOT_REQUESTS_DB.prepare(
+      `SELECT attempts FROM pilot_request_rate_limits WHERE ip = ? AND window_start = ?`
+    ).bind(ip, windowStart).first();
+    return Number(row?.attempts || 0) > 5;
+  } catch (error) {
+    return false;
+  }
+}
+
+async function recordRateAttempt(env, ip) {
+  if (!env.PILOT_REQUESTS_DB || !ip) return;
+  try {
+    await env.PILOT_REQUESTS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS pilot_request_rate_limits (
+        ip TEXT NOT NULL,
+        window_start TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (ip, window_start)
+      )`
+    ).run();
+    const windowStart = new Date(Math.floor(Date.now() / 3600000) * 3600000).toISOString();
+    await env.PILOT_REQUESTS_DB.prepare(
+      `INSERT INTO pilot_request_rate_limits (ip, window_start, attempts)
+       VALUES (?, ?, 1)
+       ON CONFLICT(ip, window_start) DO UPDATE SET attempts = attempts + 1`
+    ).bind(ip, windowStart).run();
+  } catch (error) {
+    // Rate limiting is a protective control; a storage failure must not break the form.
+  }
+}
+
+async function quarantineLead(env, lead, signals) {
+  if (!env.PILOT_REQUESTS_DB) return false;
+  try {
+    await env.PILOT_REQUESTS_DB.batch([
+      env.PILOT_REQUESTS_DB.prepare(
+        `CREATE TABLE IF NOT EXISTS pilot_request_quarantine (
+          id TEXT PRIMARY KEY,
+          name TEXT,
+          email TEXT,
+          company TEXT,
+          role TEXT,
+          workflow TEXT,
+          page TEXT,
+          user_agent TEXT,
+          ip TEXT,
+          spam_score INTEGER NOT NULL,
+          reasons TEXT NOT NULL,
+          submitted_at TEXT NOT NULL
+        )`
+      ),
+      env.PILOT_REQUESTS_DB.prepare(
+        `INSERT INTO pilot_request_quarantine (
+          id, name, email, company, role, workflow, page, user_agent, ip,
+          spam_score, reasons, submitted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        crypto.randomUUID(), lead.name, lead.email, lead.company, lead.role,
+        lead.workflow, lead.page, lead.userAgent, lead.ip, signals.score,
+        JSON.stringify(signals.reasons), lead.submittedAt
+      ),
+    ]);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
 
 async function readPayload(request) {
   const type = request.headers.get("content-type") || "";
@@ -240,8 +352,20 @@ export async function onRequestPost({ request, env }) {
     ip: clean(request.headers.get("cf-connecting-ip"), 80),
   };
 
+  await recordRateAttempt(env, lead.ip);
+  if (await checkRateLimit(env, lead.ip)) {
+    return json({ ok: false, message: "Please try again later." }, 429);
+  }
+
   if (!lead.name || !validEmail(lead.email) || !lead.company || !lead.workflow) {
     return json({ ok: false, message: "Please complete the required fields with a valid work email." }, 400);
+  }
+
+  const signals = spamSignals(lead);
+  if (signals.score >= 5) {
+    await quarantineLead(env, lead, signals);
+    // Do not reveal filtering rules or send a notification to suspicious submitters.
+    return json({ ok: true });
   }
 
   try {
