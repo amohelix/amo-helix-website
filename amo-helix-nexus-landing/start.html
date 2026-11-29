@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#050810" />
+  <meta name="description" content="Start your 30-day Nexus trial. Choose a plan, set technician seats, and complete secure Stripe checkout." />
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/amo-helix-approved-icon-v4-64.png" />
+  <link rel="stylesheet" href="/styles.css?v=self-service-1" />
+  <title>Start your Nexus free trial | AMO Helix</title>
+</head>
+<body class="signup-page">
+  <a class="skip-link" href="#signup">Skip to signup</a>
+  <header class="site-header">
+    <div class="shell nav-shell">
+      <a class="brand brand-lockup" href="/" aria-label="AMO Helix home"><img src="/assets/amo-helix-approved-long-logo-v4.png" alt="AMO Helix" /></a>
+      <nav class="site-nav" aria-label="Primary navigation"><a href="/#plans">Plans</a><a href="/privacy">Privacy</a></nav>
+    </div>
+  </header>
+  <main id="signup" class="signup-main">
+    <div class="shell signup-layout">
+      <section class="signup-intro">
+        <p class="eyebrow"><span></span> START YOUR NEXUS TRIAL</p>
+        <h1>Set up your field team.</h1>
+        <p class="hero-lede">Choose your plan and technician seats, add your company and manager details, then complete secure checkout. Your Work Portal invitation follows by email.</p>
+        <ol class="signup-steps" aria-label="Signup steps">
+          <li><strong>Choose your plan</strong><span>Set technician seats for Core or Pro.</span></li>
+          <li><strong>Complete Stripe checkout</strong><span>Start a 30-day trial with monthly billing afterward.</span></li>
+          <li><strong>Continue in Work Portal</strong><span>Nexus guides the rest of company setup and technician access.</span></li>
+        </ol>
+      </section>
+      <section class="signup-card" aria-labelledby="signup-title">
+        <h2 id="signup-title">Create your trial</h2>
+        <p class="signup-card-intro">No onboarding fee. You can review your trial and billing terms in Stripe before checkout.</p>
+        <form id="trial-form" novalidate>
+          <fieldset>
+            <legend>Choose your plan</legend>
+            <div class="signup-plan-options">
+              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_core" required><span><strong>Nexus Core</strong><small>$29 per technician / month</small></span></label>
+              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_pro"><span><strong>Nexus Pro</strong><small>$49 per technician / month</small></span></label>
+            </div>
+          </fieldset>
+          <label class="signup-field"><span>Number of field technicians</span><input id="technicians" name="technicians" type="number" min="1" max="99" step="1" value="1" required inputmode="numeric"><small>Set the number of field technicians to include in your plan.</small></label>
+          <div class="signup-total" aria-live="polite"><span>Monthly after the 30-day trial</span><strong id="monthly-total">Choose a plan</strong></div>
+          <div class="signup-divider"></div>
+          <label class="signup-field"><span>Company name</span><input name="company_name" type="text" maxlength="200" autocomplete="organization" required></label>
+          <label class="signup-field"><span>Manager name</span><input name="manager_name" type="text" maxlength="100" autocomplete="name" required></label>
+          <label class="signup-field"><span>Manager work email</span><input name="manager_email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" required></label>
+          <label class="signup-consent"><input name="terms_accepted" type="checkbox" required><span>I’m authorized to start a subscription for this company. Stripe will show the 30-day trial, monthly price, and payment terms before I complete checkout.</span></label>
+          <button class="button button-primary signup-submit" type="submit">Continue to secure checkout</button>
+          <p id="signup-status" class="signup-status" role="status" aria-live="polite"></p>
+          <p class="signup-privacy">Your details are used to set up your account and send the Work Portal invitation. See our <a href="/privacy">Privacy Notice</a>.</p>
+        </form>
+      </section>
+    </div>
+  </main>
+  <footer class="signup-footer"><div class="shell"><a href="/">AMO Helix</a><span>·</span><a href="/privacy">Privacy</a><span>·</span><a href="mailto:kevin@amohelix.com">Contact</a></div></footer>
+  <script>
+    const form=document.querySelector('#trial-form');
+    const status=document.querySelector('#signup-status');
+    const total=document.querySelector('#monthly-total');
+    const seats=document.querySelector('#technicians');
+    const rates={nexus_core:29,nexus_pro:49};
+    const params=new URLSearchParams(location.search);
+    const initialPlan=params.get('plan');
+    if(params.get('checkout')==='cancelled'){
+      try{sessionStorage.removeItem('nexus-signup-attempt');}catch{}
+    }
+    if(initialPlan==='nexus_core'||initialPlan==='nexus_pro'){
+      const option=form.querySelector(`input[name="plan"][value="${initialPlan}"]`);
+      if(option)option.checked=true;
+    }
+    if(params.get('checkout')==='cancelled'){
+      status.textContent='Checkout was canceled. No subscription was started. Your plan selection is still here.';
+    }
+    function updateTotal(){
+      const plan=form.querySelector('input[name="plan"]:checked')?.value;
+      const quantity=Number(seats.value);
+      total.textContent=plan&&Number.isInteger(quantity)&&quantity>0?`$${rates[plan]*quantity} / month`:'Choose a plan';
+    }
+    form.addEventListener('change',updateTotal);
+    form.addEventListener('input',updateTotal);
+    updateTotal();
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      status.className='signup-status';
+      if(!form.reportValidity())return;
+      const plan=form.querySelector('input[name="plan"]:checked')?.value;
+      const payload=Object.fromEntries(new FormData(form).entries());
+      payload.plan=plan;
+      payload.technicians=Number(payload.technicians);
+      payload.terms_accepted=payload.terms_accepted==='on';
+      const attemptIdentity=JSON.stringify([payload.plan,payload.technicians,payload.company_name.trim(),payload.manager_name.trim(),payload.manager_email.trim().toLowerCase()]);
+      let savedAttempt=null;
+      try{savedAttempt=JSON.parse(sessionStorage.getItem('nexus-signup-attempt')||'null');}catch{try{sessionStorage.removeItem('nexus-signup-attempt');}catch{}}
+      payload.signup_attempt_id=savedAttempt?.identity===attemptIdentity?savedAttempt.id:crypto.randomUUID();
+      try{sessionStorage.setItem('nexus-signup-attempt',JSON.stringify({identity:attemptIdentity,id:payload.signup_attempt_id}));}catch{}
+      const button=form.querySelector('button[type="submit"]');
+      button.disabled=true;
+      button.textContent='Preparing secure checkout…';
+      status.textContent='';
+      try{
+        const response=await fetch('/api/start-trial',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),credentials:'same-origin',redirect:'error'});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok||typeof result.checkout_url!=='string')throw new Error(result.message||'Checkout could not be started. Please try again.');
+        location.assign(result.checkout_url);
+      }catch(error){
+        status.classList.add('error');
+        status.textContent=error instanceof Error?error.message:'Checkout could not be started. Please try again.';
+        button.disabled=false;
+        button.textContent='Continue to secure checkout';
+      }
+    });
+  </script>
+</body>
+</html>

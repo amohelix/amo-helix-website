@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#050810" />
-  <meta name="description" content="Nexus by AMO Helix turns frontline conversations, evidence, and outcomes into reusable operational intelligence." />
+  <meta name="description" content="Start a 30-day Nexus trial. Give field technicians a better way to capture work and reuse verified service history." />
   <meta property="og:title" content="Nexus by AMO Helix" />
   <meta property="og:description" content="Turn operational experience into reusable intelligence." />
   <meta property="og:type" content="website" />
@@ -38,7 +38,8 @@
         <a href="#voice">Voice AI</a>
         <a href="#industries">Industries</a>
         <a href="#security">Trust</a>
-        <a href="/founding-pilot/" class="nav-cta">Request a pilot</a>
+        <a href="#plans">Pricing</a>
+        <a href="/start" class="nav-cta">Start free trial</a>
         <a href="/privacy">Privacy</a>
       </nav>
     </div>
@@ -52,7 +53,7 @@
           <h1>Your operation already knows the answer.</h1>
           <p class="hero-lede">Nexus captures what people say, see, and do—then turns it into structured, reviewable knowledge the next person can actually use.</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="/founding-pilot/">Request a pilot</a>
+            <a class="button button-primary" href="/start">Start free trial</a>
             <a class="button button-secondary" href="#intro">Watch the intro <span aria-hidden="true">→</span></a>
           </div>
           <div class="proof-row" aria-label="Platform capabilities">
@@ -300,41 +301,49 @@
       </div>
     </section>
 
-    <section class="section pilot-section" id="pilot">
-      <div class="shell pilot-card reveal">
-        <div>
-          <p class="eyebrow"><span></span> PILOT WITH AMO HELIX</p>
-          <h2>Put Nexus into a real workflow.</h2>
-          <p>Start with one team, one operational problem, and measurable outcomes. We’ll configure the workflow, evidence, review process, and success criteria around the pilot.</p>
+    <section class="section plans-section" id="plans">
+      <div class="shell">
+        <div class="section-heading reveal">
+          <p class="eyebrow"><span></span> SIMPLE PER-TECHNICIAN PRICING</p>
+          <h2>Start with a 30-day free trial.</h2>
+          <p>Choose the Nexus plan for your field team. Your monthly subscription begins after the free trial. No onboarding fee.</p>
         </div>
-        <form class="pilot-form" id="pilot-form" action="/api/pilot-request" method="post">
-          <label>
-            <span>Name</span>
-            <input type="text" name="name" placeholder="Your name" autocomplete="name" required />
-          </label>
-          <label>
-            <span>Work email</span>
-            <input type="email" name="email" placeholder="you@company.com" autocomplete="email" required />
-          </label>
-          <label>
-            <span>Company</span>
-            <input type="text" name="company" placeholder="Company name" autocomplete="organization" required />
-          </label>
-          <label>
-            <span>Role</span>
-            <input type="text" name="role" placeholder="Operations, service, IT, leadership" autocomplete="organization-title" />
-          </label>
-          <label class="full-field">
-            <span>What workflow should Nexus improve?</span>
-            <textarea name="workflow" rows="3" placeholder="Service visits, delivery exceptions, patient rounds, equipment handoffs…" required></textarea>
-          </label>
-          <label class="bot-field" aria-hidden="true">
-            <span>Website</span>
-            <input type="text" name="website" tabindex="-1" autocomplete="off" />
-          </label>
-          <button class="button button-primary full-field" type="submit">Request a pilot conversation</button>
-          <p class="form-status full-field" role="status" aria-live="polite"></p>
-        </form>
+        <div class="plan-grid">
+          <article class="plan-card reveal">
+            <div class="plan-card-heading"><div><p class="eyebrow">FIELD ESSENTIALS</p><h3>Nexus Core</h3></div><span class="plan-badge">30 days free</span></div>
+            <p class="plan-rate"><strong>$29</strong><span>per technician / month</span></p>
+            <p class="plan-billing">Billed monthly after the 30-day trial.</p>
+            <ul>
+              <li>Voice, text, and photo work capture</li>
+              <li>Structured service records and evidence</li>
+              <li>Manager review and verified outcomes</li>
+            </ul>
+            <a class="button button-secondary plan-button" href="/start?plan=nexus_core">Start Core trial</a>
+          </article>
+          <article class="plan-card plan-card-featured reveal">
+            <div class="plan-card-heading"><div><p class="eyebrow">TEAM KNOWLEDGE</p><h3>Nexus Pro</h3></div><span class="plan-badge">30 days free</span></div>
+            <p class="plan-rate"><strong>$49</strong><span>per technician / month</span></p>
+            <p class="plan-billing">Billed monthly after the 30-day trial.</p>
+            <ul>
+              <li>Everything in Core</li>
+              <li>Manager-approved reusable knowledge</li>
+              <li>Verified service history for future work</li>
+            </ul>
+            <a class="button button-primary plan-button" href="/start?plan=nexus_pro">Start Pro trial</a>
+          </article>
+        </div>
+        <p class="plan-footnote">Your total is based on the number of field technicians you assign. No onboarding fee.</p>
+      </div>
+    </section>
+
+    <section class="section self-service-section">
+      <div class="shell self-service-card reveal">
+        <div>
+          <p class="eyebrow"><span></span> ONBOARD WITH NEXUS</p>
+          <h2>Tell Nexus about your team. Get to work.</h2>
+          <p>Complete signup and checkout on this website, then receive a Work Portal invitation. After you sign in, the Nexus agent handles company setup, work orders, inventory, technician invitations, and app access.</p>
+        </div>
+        <a class="button button-primary" href="/start">Start free trial</a>
       </div>
     </section>
   </main>
@@ -348,7 +357,7 @@
         <img src="assets/nexus-approved-product-lockup-v4.png" alt="Nexus by AMO Helix" />
         <small>Turn operational experience into reusable intelligence.</small>
       </div>
-      <div class="footer-links"><a href="#intro">Intro</a><a href="#platform">Platform</a><a href="#industries">Industries</a><a href="#security">Trust</a><a href="/founding-pilot/">Pilot</a><a href="/privacy">Privacy</a></div>
+      <div class="footer-links"><a href="#intro">Intro</a><a href="#platform">Platform</a><a href="#industries">Industries</a><a href="#security">Trust</a><a href="#plans">Pricing</a><a href="/start">Start free trial</a><a href="/privacy">Privacy</a></div>
       <p class="copyright">Copyright © 2026 AMO Helix LLC. All rights reserved.</p>
     </div>
   </footer>

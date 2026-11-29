@@ -330,6 +330,68 @@ blockquote { margin: 18px 34px 28px; font-size: 1.1rem; line-height: 1.7; color:
 .form-status.success { color: #9fcef5; }
 .form-status.error { color: var(--danger); }
 
+.plans-section { border-block: 1px solid var(--line); background: rgba(8,13,22,.46); }
+.plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 950px; margin: 42px auto 0; }
+.plan-card { padding: 32px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(155deg, rgba(15,25,42,.94), rgba(8,13,22,.92)); }
+.plan-card-featured { border-color: var(--line-bright); box-shadow: 0 18px 55px rgba(20,120,255,.12); }
+.plan-card-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.plan-card-heading .eyebrow { margin-bottom: 10px; font-size: .65rem; }
+.plan-card-heading h3 { margin: 0; font-size: 1.55rem; }
+.plan-badge { border: 1px solid rgba(77,227,172,.32); border-radius: 999px; padding: 6px 10px; color: #8df0c6; background: rgba(77,227,172,.07); font-size: .72rem; font-weight: 750; white-space: nowrap; }
+.plan-rate { display: flex; align-items: baseline; gap: 10px; margin: 30px 0 0; }
+.plan-rate strong { font-size: 3rem; line-height: 1; letter-spacing: -.055em; }
+.plan-rate span { color: var(--muted); font-size: .9rem; }
+.plan-billing { color: var(--muted-2); font-size: .86rem; margin: 7px 0 22px; }
+.plan-card ul { display: grid; gap: 10px; padding-left: 20px; color: var(--muted); font-size: .92rem; }
+.plan-button { width: 100%; margin-top: 18px; }
+.plan-footnote { margin: 24px auto 0; text-align: center; color: var(--muted-2); font-size: .85rem; }
+.self-service-card { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 48px; border: 1px solid var(--line-bright); border-radius: 26px; background: radial-gradient(circle at 5% 15%, rgba(20,120,255,.18), transparent 45%), linear-gradient(145deg, #0c1526, #070b13); }
+.self-service-card h2 { max-width: 680px; font-size: clamp(2rem, 4vw, 3.3rem); }
+.self-service-card p:last-child { max-width: 760px; margin: 0; color: var(--muted); line-height: 1.7; }
+.signup-page { min-height: 100vh; }
+.signup-main { padding: 70px 0 90px; }
+.signup-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(420px, 1.1fr); align-items: start; gap: 64px; }
+.signup-intro { position: sticky; top: 125px; padding-top: 20px; }
+.signup-intro h1 { font-size: clamp(2.8rem, 5vw, 5rem); }
+.signup-steps { list-style: none; display: grid; gap: 22px; margin: 42px 0 0; padding: 0; }
+.signup-steps li { display: grid; gap: 4px; padding-left: 18px; border-left: 2px solid var(--line-bright); }
+.signup-steps strong { color: #eef5ff; font-size: .98rem; }
+.signup-steps span { color: var(--muted); font-size: .88rem; }
+.signup-card { padding: 32px; border: 1px solid var(--line-bright); border-radius: 22px; background: linear-gradient(155deg, rgba(15,25,42,.98), rgba(7,11,19,.98)); box-shadow: var(--shadow); }
+.signup-card h2 { margin-bottom: 8px; font-size: 1.8rem; }
+.signup-card-intro { color: var(--muted); font-size: .9rem; margin-bottom: 24px; }
+.signup-card fieldset { min-width: 0; border: 0; margin: 0 0 20px; padding: 0; }
+.signup-card legend, .signup-field > span { display: block; margin-bottom: 9px; color: #e4edf9; font-size: .9rem; font-weight: 700; }
+.signup-plan-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.signup-plan-option { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 15px; border: 1px solid var(--line); border-radius: 13px; cursor: pointer; background: rgba(255,255,255,.025); }
+.signup-plan-option:has(input:checked) { border-color: var(--line-bright); background: rgba(20,120,255,.09); }
+.signup-plan-option input { margin-top: 3px; accent-color: var(--blue); }
+.signup-plan-option span { display: grid; gap: 4px; }
+.signup-plan-option strong { font-size: .9rem; }
+.signup-plan-option small { color: var(--muted); font-size: .77rem; }
+.signup-field { display: block; margin: 17px 0; }
+.signup-field input { width: 100%; min-height: 48px; padding: 12px 14px; color: var(--text); border: 1px solid var(--line); border-radius: 10px; background: rgba(3,7,13,.62); outline: none; }
+.signup-field input:focus { border-color: var(--line-bright); box-shadow: 0 0 0 3px rgba(20,120,255,.12); }
+.signup-field small { display: block; margin-top: 7px; color: var(--muted-2); font-size: .77rem; }
+.signup-total { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px; border: 1px solid rgba(77,227,172,.24); border-radius: 12px; background: rgba(77,227,172,.05); }
+.signup-total span { color: var(--muted); font-size: .82rem; }
+.signup-total strong { color: #a4f5d4; font-size: 1.1rem; }
+.signup-divider { height: 1px; margin: 24px 0; background: var(--line); }
+.signup-consent { display: flex; align-items: flex-start; gap: 10px; margin: 20px 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.signup-consent input { margin-top: 4px; accent-color: var(--blue); }
+.signup-submit { width: 100%; }
+.signup-status { min-height: 1.4em; margin: 11px 0 0; color: var(--muted); font-size: .86rem; }
+.signup-status.error { color: #ff9ca9; }
+.signup-privacy { margin: 12px 0 0; color: var(--muted-2); font-size: .75rem; line-height: 1.5; }
+.signup-privacy a { color: #8dcaff; text-decoration: underline; text-underline-offset: 3px; }
+.signup-footer { padding: 24px 0 34px; border-top: 1px solid var(--line); color: var(--muted-2); font-size: .84rem; }
+.signup-footer .shell { display: flex; gap: 12px; }
+.signup-footer a:hover { color: white; }
+.signup-success { max-width: 850px; padding: 65px 0; }
+.signup-success h1 { max-width: 850px; font-size: clamp(2.8rem, 6vw, 5rem); }
+.signup-success-note { margin: 28px 0; color: var(--muted); }
+.signup-success-note a { color: #8dcaff; text-decoration: underline; text-underline-offset: 3px; }
+
 .admin-page { min-height: 100vh; }
 .admin-main { padding: 44px 0 80px; }
 .admin-panel {
@@ -501,6 +563,10 @@ blockquote { margin: 18px 34px 28px; font-size: 1.1rem; line-height: 1.7; color:
 
 @media (max-width: 980px) {
   .hero-grid, .voice-grid, .trust-grid, .pilot-card { grid-template-columns: 1fr; }
+  .signup-layout { grid-template-columns: 1fr; gap: 36px; }
+  .signup-intro { position: static; }
+  .signup-steps { grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 30px; }
+  .signup-steps li { padding-left: 12px; }
   .process-grid { grid-template-columns: 1fr 1fr; }
   .hero-demo { max-width: 650px; }
   .intro-player { width: min(100%, 860px); max-height: none; }
@@ -521,6 +587,8 @@ blockquote { margin: 18px 34px 28px; font-size: 1.1rem; line-height: 1.7; color:
   .site-nav.open { display: flex; }
   .site-nav a { padding: 13px; }
   .nav-cta { margin-top: 5px; text-align: center; }
+  .signup-page .site-nav { position: static; display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 0; border: 0; box-shadow: none; background: transparent; }
+  .signup-page .site-nav a { padding: 9px 6px; font-size: .82rem; }
 
   .brand-lockup {
     width: 205px;
@@ -535,6 +603,15 @@ blockquote { margin: 18px 34px 28px; font-size: 1.1rem; line-height: 1.7; color:
 
   h1 { font-size: clamp(3rem, 15vw, 5rem); }
   .hero { padding-top: 70px; }
+  .plan-grid, .signup-layout { grid-template-columns: 1fr; }
+  .plan-card { padding: 25px 21px; }
+  .plan-rate strong { font-size: 2.6rem; }
+  .self-service-card { align-items: flex-start; flex-direction: column; padding: 34px 22px; }
+  .signup-main { padding: 42px 0 60px; }
+  .signup-steps { grid-template-columns: 1fr; margin-top: 28px; }
+  .signup-card { padding: 25px 19px; }
+  .signup-plan-options { grid-template-columns: 1fr; }
+  .signup-page .site-nav a { padding: 8px 4px; }
   .hero-grid { gap: 42px; }
   .demo-topbar { grid-template-columns: auto 1fr; }
   .demo-title { justify-self: end; }
