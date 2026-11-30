@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#050810" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/amo-helix-approved-icon-v4-64.png" />
+  <link rel="stylesheet" href="/styles.css?v=self-service-2" />
+  <title>Trial signup status | AMO Helix</title>
+</head>
+<body class="signup-page">
+  <a class="skip-link" href="#main">Skip to message</a>
+  <header class="site-header"><div class="shell nav-shell"><a class="brand brand-lockup" href="/" aria-label="AMO Helix home"><img src="/assets/amo-helix-approved-long-logo-v4.png" alt="AMO Helix" /></a><nav class="site-nav" aria-label="Primary navigation"><a href="/">Home</a><a href="/signup-privacy.html">Privacy</a></nav></div></header>
+  <main id="main" class="signup-main"><div class="shell signup-success"><p class="eyebrow"><span></span> NEXUS TRIAL SIGNUP</p><h1 id="signup-heading">Checking your signup</h1><p class="hero-lede" id="signup-status" role="status" aria-live="polite">We’re verifying your checkout and Work Portal setup.</p><p class="signup-success-note" id="signup-help">You can keep this page open. If setup needs help, contact <a href="mailto:kevin@amohelix.com">kevin@amohelix.com</a>. If you can’t access the Work Portal, use <a href="/billing-recovery.html">billing recovery</a>.</p><p class="signup-success-note" id="signup-support-reference" hidden></p><div class="signup-status-actions"><a id="portal-link" class="button button-primary" href="https://work.amohelix.com/" target="_blank" rel="noopener noreferrer" hidden>Open Work Portal</a><button id="signup-recheck" class="button button-secondary" type="button" hidden>Check status again</button><a class="button button-secondary" href="/">Back to AMO Helix</a></div></div></main>
+  <footer class="signup-footer"><div class="shell"><a href="/">AMO Helix</a><span>·</span><a href="/signup-privacy.html">Privacy</a><span>·</span><a href="/subscription-terms.html">Terms</a><span>·</span><a href="/billing-recovery.html">Billing recovery</a><span>·</span><a href="mailto:kevin@amohelix.com">Contact</a></div></footer>
+  <script>
+    (() => {
+      const heading = document.getElementById("signup-heading");
+      const status = document.getElementById("signup-status");
+      const supportReference = document.getElementById("signup-support-reference");
+      const portalLink = document.getElementById("portal-link");
+      const recheck = document.getElementById("signup-recheck");
+      const session = new URLSearchParams(location.search).get("session_id");
+      if (!session || !/^cs_(?:test_|live_)?[A-Za-z0-9]{8,200}$/.test(session)) {
+        heading.textContent = "Checkout reference missing";
+        status.textContent = "Return to the trial signup page to begin a checkout.";
+        return;
+      }
+      const messages = {
+        checkout_pending: "Checkout is still being completed.",
+        processing: "Your checkout is verified. We’re preparing your Work Portal invitation.",
+        pending_activation: "Your signup is accepted, but your company workspace is not active yet. Nexus is preparing tenant access. We’ll update this page when activation is confirmed.",
+        invitation_sent: "Your manager invitation has been sent. Check the inbox used at checkout. This confirms invitation delivery only; this page will show when both your manager account and company workspace are ready.",
+        manager_active: "Your company workspace is active. Open your Work Portal invitation or sign in to continue setup with Nexus Agent.",
+        needs_attention: "We couldn’t finish setting up your company workspace. Contact AMO Helix support and include the support reference shown below, if available.",
+      };
+      let polls = 0;
+      let timer = null;
+      let checking = false;
+      async function check() {
+        if (checking) return;
+        checking = true;
+        recheck.disabled = true;
+        let terminal = false;
+        let waitingForSupport = false;
+        try {
+          const response = await fetch(`/api/signup-status?session_id=${encodeURIComponent(session)}`, { cache: "no-store" });
+          if (!response.ok) throw new Error("status unavailable");
+          const data = await response.json();
+          if (!Object.hasOwn(messages, data.status)) throw new Error("invalid status");
+          heading.textContent = data.status === "manager_active" ? "Continue in Work Portal" :
+            data.status === "invitation_sent" ? "Invitation sent" :
+              data.status === "pending_activation" ? "Workspace activation in progress" :
+                data.status === "needs_attention" ? "Support is needed" : "Trial signup status";
+          status.textContent = messages[data.status];
+          portalLink.hidden = data.status !== "manager_active";
+          supportReference.hidden = data.status !== "needs_attention" || !data.support_reference;
+          if (!supportReference.hidden) {
+            supportReference.textContent = `Contact AMO Helix support and mention reference ${data.support_reference}.`;
+          }
+          terminal = data.status === "manager_active";
+          waitingForSupport = data.status === "needs_attention";
+        } catch { status.textContent = "We can’t check setup right now. Your checkout status has not changed on this page. Please check again shortly."; }
+        checking = false;
+        recheck.disabled = false;
+        recheck.hidden = terminal;
+        if (terminal || waitingForSupport) return;
+        polls += 1;
+        if (polls < 30) timer = setTimeout(check, 10_000);
+      }
+      recheck.addEventListener("click", () => {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        polls = 0;
+        void check();
+      });
+      check();
+    })();
+  </script>
+</body>
+</html>

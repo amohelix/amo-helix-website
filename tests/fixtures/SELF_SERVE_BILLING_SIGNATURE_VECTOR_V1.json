@@ -1,0 +1,12 @@
+{
+  "body_utf8": "{\"schema_version\":1,\"portal_reference_id\":\"ref_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"stripe_customer_id\":\"cus_Billing123\",\"stripe_subscription_id\":\"sub_Billing123\",\"cancellation_mode\":\"at_period_end\",\"nonce\":\"4511e24a-e99a-4c70-93f4-c7b309842711\",\"expires_at_epoch\":1790000220}",
+  "description": "Test-only Portal-to-website billing request signature vector; never use this key in hosting.",
+  "idempotency_key": "4511e24a-e99a-4c70-93f4-c7b309842711",
+  "key_id": "portal-billing-v1",
+  "method": "POST",
+  "path": "/api/billing/portal-session",
+  "schema_version": 1,
+  "secret_hex": "abababababababababababababababababababababababababababababababab",
+  "signature": "v1=327e43a97d3fa9c6f14e60441c99760d3275319aab66de8309009259d7b34dad",
+  "timestamp_epoch": 1790000100
+}

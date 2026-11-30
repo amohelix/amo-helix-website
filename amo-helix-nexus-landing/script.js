@@ -36,6 +36,38 @@ const demoWindow = document.querySelector('.demo-window');
 const demoButton = document.querySelector('.mic-button');
 const demoLabel = document.querySelector('.mic-label');
 
+if (document.querySelector('[data-plan-price]')) {
+  fetch('/api/plans', { credentials: 'same-origin', cache: 'no-store' })
+    .then(async response => {
+      if (!response.ok) throw new Error('pricing_unavailable');
+      return response.json();
+    })
+    .then(result => {
+      const plans = result.plans || {};
+      if (plans.nexus_core?.mode !== 'live' || plans.nexus_pro?.mode !== 'live') return;
+      for (const [plan, details] of Object.entries(result.plans || {})) {
+        document.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element => {
+          element.textContent = `${details.mode === 'sandbox' ? 'Sandbox: ' : ''}${new Intl.NumberFormat('en-US', {
+            style: 'currency', currency: details.currency.toUpperCase(), maximumFractionDigits: 2
+          }).format(details.unit_amount / 100)}`;
+          element.setAttribute('aria-label', `${details.mode === 'sandbox' ? 'Sandbox' : 'Current'} price`);
+        });
+      }
+      document.querySelectorAll('[data-trial-cta]').forEach(link => {
+        link.setAttribute('href', link.dataset.trialHref);
+        link.textContent = link.dataset.trialLabel;
+      });
+      document.querySelectorAll('[data-trial-only]').forEach(element => {
+        element.hidden = false;
+      });
+    })
+    .catch(() => {
+      document.querySelectorAll('[data-plan-price]').forEach(element => {
+        element.textContent = 'Price unavailable';
+      });
+    });
+}
+
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 16));
 
 navToggle.addEventListener('click', () => {
@@ -71,45 +103,28 @@ document.querySelectorAll('[data-industry]').forEach(button => {
   });
 });
 
-const observer = new IntersectionObserver(entries => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      entry.target.classList.add('visible');
-      observer.unobserve(entry.target);
-    }
-  });
-}, { threshold: 0.12 });
-
-document.querySelectorAll('.reveal').forEach(element => observer.observe(element));
-
-document.querySelector('#pilot-form').addEventListener('submit', event => {
+const pilotForm = document.querySelector('#pilot-form');
+if (pilotForm) pilotForm.addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
   const submitButton = form.querySelector('button[type="submit"]');
   const status = form.querySelector('.form-status');
   const originalLabel = submitButton.textContent;
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
+  const payload = Object.fromEntries(new FormData(form).entries());
 
   status.classList.remove('error', 'success');
-  status.textContent = 'Sending your pilot request...';
+  status.textContent = 'Sending your pilot request…';
   submitButton.disabled = true;
   submitButton.textContent = 'Sending request';
 
   fetch(form.action, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...payload,
-      page: window.location.href
-    })
+    body: JSON.stringify({ ...payload, page: window.location.href })
   })
     .then(async response => {
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok) {
-        throw new Error(result.message || 'We could not send the request. Please try again.');
-      }
-
+      if (!response.ok || !result.ok) throw new Error(result.message || 'We could not send the request. Please try again.');
       status.classList.add('success');
       status.textContent = 'Request received. We will review it and follow up.';
       form.reset();
@@ -124,4 +139,16 @@ document.querySelector('#pilot-form').addEventListener('submit', event => {
     });
 });
 
-document.querySelector('#year').textContent = new Date().getFullYear();
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+      observer.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.12 });
+
+document.querySelectorAll('.reveal').forEach(element => observer.observe(element));
+
+const year = document.querySelector('#year');
+if (year) year.textContent = new Date().getFullYear();

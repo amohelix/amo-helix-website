@@ -1,0 +1,13 @@
+# Copy to wrangler.toml and replace the ID with the website D1 database ID.
+# Bind the same database as SIGNUP_DB in the Pages project.
+name = "amo-helix-signup-delivery"
+main = "index.js"
+compatibility_date = "2026-11-29"
+
+[triggers]
+crons = ["*/1 * * * *", "*/15 * * * *"]
+
+[[d1_databases]]
+binding = "SIGNUP_DB"
+database_name = "amo-helix-signup-delivery"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
