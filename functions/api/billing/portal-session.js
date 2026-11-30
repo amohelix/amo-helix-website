@@ -20,6 +20,9 @@ function portalReturnUrl(env) {
 }
 
 export async function onRequestPost({ request, env, fetcher = fetch, nowEpoch = Math.floor(Date.now() / 1000) }) {
+  if (env.NEXUS_BILLING_HANDOFF_ENABLED !== "true") {
+    return json({ message: "Billing management is temporarily unavailable." }, 503);
+  }
   if (!env.SIGNUP_DB || typeof env.SIGNUP_DB.prepare !== "function"
       || typeof env.STRIPE_SECRET_KEY !== "string") return json({ message: "Billing is temporarily unavailable." }, 503);
   let raw;

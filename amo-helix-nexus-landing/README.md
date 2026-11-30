@@ -77,6 +77,7 @@ Configure these Cloudflare Pages secrets/variables separately for test and live 
 - `SIGNUP_DB`: D1 binding shared with the scheduled delivery Worker.
 - `SIGNUP_RECOVERY_EMAIL_HMAC_SECRET_HEX` and `SIGNUP_RECOVERY_CODE_HMAC_SECRET_HEX`: separate keyed digests for recovery identity and one-time codes.
 - `NEXUS_BILLING_HMAC_KEY_ID` and `NEXUS_BILLING_HMAC_SECRET_HEX`: separate server-to-server signing identity for Portal manager billing handoff.
+- `NEXUS_BILLING_HANDOFF_ENABLED`: keep `false` until Portal-side manager and tenant authorization, the saved-binding check, and signed request/replay contract are verified.
 - `NEXUS_WORK_PORTAL_RETURN_URL`: exact HTTPS manager return route after Stripe Billing Portal.
 - `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`: Cloudflare Access identity validation for the internal billing operations page and APIs.
 - `RESEND_API_KEY` and `PILOT_REQUEST_FROM`: transactional email configuration used by verified-email billing recovery.

@@ -63,7 +63,7 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
   const body = { schema_version: 1, portal_reference_id: referenceId,
     stripe_customer_id: signup.stripe_customer_id, stripe_subscription_id: signup.stripe_subscription_id,
     nonce, expires_at_epoch: nowEpoch + 90 };
-  const env = { SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
+  const env = { NEXUS_BILLING_HANDOFF_ENABLED: "true", SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
     STRIPE_PRICE_ID_NEXUS_PRO: signup.stripe_price_id,
     NEXUS_BILLING_HMAC_KEY_ID: "portal-billing-v1", NEXUS_BILLING_HMAC_SECRET_HEX: secretHex,
     NEXUS_WORK_PORTAL_RETURN_URL: "https://portal.example/account" };
@@ -91,4 +91,15 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
   assert.equal(replay.status, 409);
   assert.equal(calls.length, 3); // Stripe state is rechecked before nonce reservation.
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM billing_portal_nonces").get().total, 1);
+});
+
+test("manager billing handoff stays closed unless explicitly enabled", async () => {
+  let fetchCalls = 0;
+  const request = await signedRequest({ schema_version: 1, portal_reference_id: referenceId,
+    stripe_customer_id: signup.stripe_customer_id, stripe_subscription_id: signup.stripe_subscription_id,
+    nonce, expires_at_epoch: 1_790_000_190 }, 1_790_000_100);
+  const response = await onRequestPost({ request, env: {}, nowEpoch: 1_790_000_100,
+    fetcher: async () => { fetchCalls += 1; throw new Error("must remain closed"); } });
+  assert.equal(response.status, 503);
+  assert.equal(fetchCalls, 0);
 });
