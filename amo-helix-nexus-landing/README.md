@@ -31,17 +31,21 @@ Then open `http://localhost:8080`.
 
 Authoritative Cloudflare Pages project: **amo-helix-website**.
 
-1. Upload this folder to a Git repository, or use Cloudflare Pages direct upload.
-2. Framework preset: **None**.
-3. Build command: leave blank.
-4. Output directory: `/`.
-5. Connect your domain after deployment.
+The API Functions live in the repository-root `functions/` directory. A dashboard
+drag-and-drop of this static folder omits them. From the repository root, use
+Wrangler to deploy `amo-helix-nexus-landing/` as the asset directory so the
+Functions are bundled with the site. Use a preview branch for the candidate;
+do not publish the trial CTA until the launch gates below are met.
 
 ## Self-service trial and Work Portal handoff
 
 The public signup page is `/start`. It collects the plan, technician seat count, company name, and manager name/email. `/api/plans` reads the configured active monthly Stripe Prices and returns their amount and test/live mode; the browser does not contain a hard-coded subscription amount. `$29` Core and `$49` Pro are sandbox values from the internal trial spec, not approved live prices. `/api/start-trial` creates a Stripe Checkout subscription with a 30-day trial and the configured monthly per-technician Price. The site does not collect card details.
 
-The current draft webhook handles the initial `checkout.session.completed` event. It is not yet the production lifecycle integration: delivery is synchronous, there is no customer-visible provisioning status, and subscription updates, cancellations, failed payments, and seat changes still need a versioned contract with Nexus Tech. Keep this PR in draft until an internal checkout-to-manager-review flow succeeds.
+The candidate webhook persists verified checkout and initial subscription messages
+to D1, then a scheduled Worker delivers them to the Work Portal using signed
+requests. `/started` displays a verified coarse setup status. Subscription
+updates, cancellations, failed payments, and seat changes still need the
+revisioned lifecycle integration. See `../docs/SELF_SERVE_WEBSITE_DELIVERY.md`.
 
 Configure these Cloudflare Pages secrets/variables separately for test and live environments:
 
@@ -51,12 +55,16 @@ Configure these Cloudflare Pages secrets/variables separately for test and live 
 - `STRIPE_PRICE_ID_NEXUS_PRO`: recurring per-technician Pro price.
 - `STRIPE_WEBHOOK_SECRET`: endpoint signing secret for `/api/stripe-webhook`.
 - `SIGNUP_TERMS_VERSION`: version string for the reviewed terms presented and accepted during signup.
-- `NEXUS_ONBOARDING_WEBHOOK_URL`: HTTPS Portal/API endpoint that consumes the verified signup handoff.
-- `NEXUS_ONBOARDING_WEBHOOK_SECRET`: shared secret for that Portal endpoint.
+- `NEXUS_SELF_SERVE_DELIVERY_URL`: exact HTTPS Portal/API `/v1/platform/self-serve/events` endpoint.
+- `NEXUS_SELF_SERVE_HMAC_KEY_ID`: delivery key ID agreed with Nexus Tech.
+- `NEXUS_SELF_SERVE_HMAC_SECRET_HEX`: at least 32 bytes of key material, lowercase hex.
+- `SIGNUP_DB`: D1 binding shared with the scheduled delivery Worker.
 
-Stripe must send `checkout.session.completed` events to `https://amohelix.com/api/stripe-webhook` in production. Keep test and live keys, Price IDs, and webhook secrets separated. The Portal endpoint must deduplicate the `Idempotency-Key` Stripe event ID and retry safely. If it returns a failure, the website webhook returns 503 so Stripe retries delivery.
+Stripe must send `checkout.session.completed` events to `https://amohelix.com/api/stripe-webhook` in production. Keep test and live keys, Price IDs, D1 databases, webhook secrets, and delivery keys separated. The website acknowledges Stripe only after it commits the verified messages to D1. Portal outages are retried by the scheduled Worker.
 
-The `/started` page is currently only a placeholder. Replace it with a reliable customer-safe provisioning status and recovery path after the Work Portal status contract is agreed.
+The `/started` page polls a server-side adapter that verifies the Checkout Session
+and returns only a coarse setup state. Verified-email recovery when manager
+sign-in fails is still required before launch.
 
 The older pilot-request API and private request inbox are retained for access to historical inquiries. They are not linked from the public customer journey.
 

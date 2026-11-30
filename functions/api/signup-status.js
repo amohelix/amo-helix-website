@@ -1,0 +1,65 @@
+import { deliveryConfig, signedHeaders } from "../lib/self-serve-delivery.js";
+
+const SESSION = /^cs_(?:test_)?[A-Za-z0-9]{8,200}$/;
+const REFERENCE = /^ref_[a-f0-9]{48}$/;
+const PORTAL_STATUS = new Set(["accepted", "organization_pending", "invitation_pending",
+  "invitation_sent", "manager_active", "needs_attention"]);
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" },
+});
+
+export async function onRequestGet({ request, env }) {
+  const url = new URL(request.url);
+  const sessionId = url.searchParams.get("session_id");
+  if (url.searchParams.size !== 1 || !SESSION.test(sessionId || "")) {
+    return json({ message: "Invalid checkout reference." }, 400);
+  }
+  if (!env.SIGNUP_DB || typeof env.SIGNUP_DB.prepare !== "function"
+      || typeof env.STRIPE_SECRET_KEY !== "string") {
+    return json({ message: "Signup status is temporarily unavailable." }, 503);
+  }
+  let checkout;
+  try {
+    const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+      headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": "2025-03-31.basil" },
+      redirect: "error", signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return json({ message: "Checkout reference was not found." }, response.status === 404 ? 404 : 503);
+    checkout = await response.json();
+  } catch { return json({ message: "Signup status is temporarily unavailable." }, 503); }
+  if (checkout?.id !== sessionId || checkout.mode !== "subscription" || checkout.status !== "complete") {
+    return json({ status: "checkout_pending" });
+  }
+  const row = await env.SIGNUP_DB.prepare(`SELECT state, reference_id FROM portal_deliveries
+    WHERE kind='signup.checkout_verified' AND checkout_session_id=?`).bind(sessionId).first();
+  if (!row) return json({ status: "processing" });
+  if (row.state === "rejected") return json({ status: "needs_attention" });
+  if (row.state !== "delivered" || !REFERENCE.test(row.reference_id || "")) {
+    return json({ status: "processing" });
+  }
+  try {
+    const config = deliveryConfig(env);
+    const path = `/v1/platform/self-serve/signups/${row.reference_id}`;
+    const portalUrl = new URL(config.url);
+    portalUrl.pathname = path;
+    const response = await fetch(portalUrl, {
+      headers: await signedHeaders("", null, config, Math.floor(Date.now() / 1000), "GET", path),
+      redirect: "error", signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error("status_lookup_failed");
+    const status = await response.json();
+    if (status?.schema_version !== 1 || status.reference_id !== row.reference_id
+        || !PORTAL_STATUS.has(status.status)
+        || typeof status.support_reference !== "string"
+        || !["nexus_core", "nexus_pro"].includes(status.plan)
+        || !Number.isSafeInteger(status.trial_end_epoch)) throw new Error("invalid_status");
+    return json({ status: status.status, support_reference: status.support_reference,
+      plan: status.plan, trial_end_epoch: status.trial_end_epoch });
+  } catch { return json({ status: "processing" }); }
+}
+
+export async function onRequest(context) {
+  if (context.request.method !== "GET") return json({ message: "Method not allowed." }, 405);
+  return onRequestGet(context);
+}

@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { onRequestGet } from "../functions/api/signup-status.js";
+
+const sessionId = "cs_test_abcdefgh";
+const reference = `ref_${"a".repeat(48)}`;
+const request = new Request(`https://amohelix.example/api/signup-status?session_id=${sessionId}`);
+const env = row => ({
+  STRIPE_SECRET_KEY: "sk_test_example",
+  NEXUS_SELF_SERVE_DELIVERY_URL: "https://portal.example/v1/platform/self-serve/events",
+  NEXUS_SELF_SERVE_HMAC_KEY_ID: "test-key",
+  NEXUS_SELF_SERVE_HMAC_SECRET_HEX: "ab".repeat(32),
+  SIGNUP_DB: { prepare: () => ({ bind: () => ({ first: async () => row }) }) },
+});
+
+test("status does not claim invitation before portal acceptance", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.match(String(url), /api\.stripe\.com/);
+    return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env(null) });
+    assert.deepEqual(await response.json(), { status: "processing" });
+  } finally { globalThis.fetch = original; }
+});
+
+test("status relays only the portal's coarse verified state", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("api.stripe.com")) return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+    assert.equal(init.headers["idempotency-key"], undefined);
+    assert.match(init.headers["x-nexus-signature"], /^v1=[a-f0-9]{64}$/);
+    return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "invitation_sent", plan: "nexus_core", trial_end_epoch: 1792592000,
+      manager_email: "hidden@example.com" });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
+    assert.deepEqual(await response.json(), { status: "invitation_sent", support_reference: "SUP-123",
+      plan: "nexus_core", trial_end_epoch: 1792592000 });
+  } finally { globalThis.fetch = original; }
+});

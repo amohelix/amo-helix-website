@@ -1,7 +1,10 @@
+import { deliverOne, drainDue, storeVerifiedCheckout } from "../lib/self-serve-delivery.js";
+
 const PLANS = Object.freeze({
   nexus_core: "STRIPE_PRICE_ID_NEXUS_CORE",
   nexus_pro: "STRIPE_PRICE_ID_NEXUS_PRO",
 });
+const STRIPE_API_VERSION = "2025-03-31.basil";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STRIPE_ID = /^(?:evt|cs|cus|sub|price)_[A-Za-z0-9]+$/;
 const TERMS_VERSION = /^[A-Za-z0-9._-]{1,80}$/;
@@ -43,7 +46,7 @@ async function stripeSubscription(env, subscriptionId) {
   const url = new URL(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
   url.searchParams.append("expand[]", "items.data.price");
   const response = await fetch(url, {
-    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION },
     redirect: "error",
     signal: AbortSignal.timeout(12_000),
   });
@@ -51,7 +54,7 @@ async function stripeSubscription(env, subscriptionId) {
   return response.json();
 }
 
-function normalizedSignup(session, subscription, env) {
+export function normalizedSignup(session, subscription, env) {
   const metadata = session.metadata;
   if (typeof metadata !== "object" || metadata === null) return null;
   const plan = metadata.plan;
@@ -62,6 +65,13 @@ function normalizedSignup(session, subscription, env) {
   const item = Array.isArray(itemList) && itemList.length === 1 ? itemList[0] : null;
   const price = typeof item?.price === "object" && item.price !== null ? item.price : null;
   const priceId = price?.id;
+  const periodEnd = item?.current_period_end;
+  const pause = subscription.pause_collection;
+  const pauseCollection = pause === null ? null : pause && typeof pause === "object"
+    && ["keep_as_draft", "mark_uncollectible", "void"].includes(pause.behavior)
+    && (pause.resumes_at === null || Number.isSafeInteger(pause.resumes_at))
+    ? { behavior: pause.behavior, resumes_at_epoch: pause.resumes_at } : undefined;
+  const cancelAt = subscription.cancel_at_period_end === true ? periodEnd : subscription.cancel_at;
   const customerId = typeof session.customer === "object" && session.customer !== null ? session.customer.id : session.customer;
   const subscriptionId = typeof session.subscription === "object" && session.subscription !== null ? session.subscription.id : session.subscription;
   if (!Object.hasOwn(PLANS, plan) || typeof metadata.signup_attempt_id !== "string" || !UUID.test(metadata.signup_attempt_id)
@@ -77,9 +87,14 @@ function normalizedSignup(session, subscription, env) {
       || price.active !== true || price.livemode !== env.STRIPE_SECRET_KEY.startsWith("sk_live_") || price.currency !== "usd"
       || price.recurring?.interval !== "month" || price.recurring?.interval_count !== 1
       || item.quantity !== quantity
+      || !Number.isSafeInteger(periodEnd) || periodEnd <= 0
+      || typeof subscription.cancel_at_period_end !== "boolean"
+      || cancelAt !== null && (!Number.isSafeInteger(cancelAt) || cancelAt <= 0)
+      || pauseCollection === undefined
       || subscription.customer !== customerId
       || subscription.status !== "trialing"
       || !Number.isSafeInteger(subscription.trial_start) || !Number.isSafeInteger(subscription.trial_end)
+      || periodEnd < subscription.trial_end
       || Math.abs((subscription.trial_end - subscription.trial_start) - 30 * 24 * 60 * 60) > 300) return null;
   return Object.freeze({
     signup_attempt_id: metadata.signup_attempt_id,
@@ -96,10 +111,14 @@ function normalizedSignup(session, subscription, env) {
     subscription_status: subscription.status,
     trial_start_epoch: subscription.trial_start,
     trial_end_epoch: subscription.trial_end,
+    current_period_end_epoch: periodEnd,
+    cancel_at_period_end: subscription.cancel_at_period_end,
+    cancel_at_epoch: cancelAt,
+    pause_collection: pauseCollection,
   });
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (typeof env.STRIPE_WEBHOOK_SECRET !== "string" || typeof env.STRIPE_SECRET_KEY !== "string") {
     return json({ message: "Webhook configuration unavailable." }, 503);
   }
@@ -122,9 +141,8 @@ export async function onRequestPost({ request, env }) {
   }
   const selectedPlan = PLANS[session.metadata?.plan];
   if (!selectedPlan || typeof env[selectedPlan] !== "string"
-      || typeof env.NEXUS_ONBOARDING_WEBHOOK_URL !== "string"
-      || typeof env.NEXUS_ONBOARDING_WEBHOOK_SECRET !== "string") {
-    return json({ message: "Work Portal provisioning is not configured." }, 503);
+      || !env.SIGNUP_DB || typeof env.SIGNUP_DB.batch !== "function") {
+    return json({ message: "Trial delivery is not configured." }, 503);
   }
 
   let subscription;
@@ -136,30 +154,18 @@ export async function onRequestPost({ request, env }) {
   }
   const signup = normalizedSignup(session, subscription, env);
   if (signup === null) return json({ message: "Completed checkout did not match the accepted trial terms." }, 503);
-
-  let portalUrl;
-  try { portalUrl = new URL(env.NEXUS_ONBOARDING_WEBHOOK_URL); } catch { return json({ message: "Work Portal endpoint is invalid." }, 503); }
-  if (portalUrl.protocol !== "https:" || portalUrl.username || portalUrl.password || portalUrl.hash || portalUrl.search) {
-    return json({ message: "Work Portal endpoint is invalid." }, 503);
+  if (event.livemode !== env.STRIPE_SECRET_KEY.startsWith("sk_live_")) {
+    return json({ message: "Stripe mode did not match the delivery environment." }, 503);
   }
-
-  let portalResponse;
+  let stored;
   try {
-    portalResponse = await fetch(portalUrl, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${env.NEXUS_ONBOARDING_WEBHOOK_SECRET}`,
-        "content-type": "application/json",
-        "idempotency-key": event.id,
-      },
-      body: JSON.stringify({ event_id: event.id, event_type: event.type, signup }),
-      redirect: "error",
-      signal: AbortSignal.timeout(18_000),
-    });
+    stored = await storeVerifiedCheckout(env.SIGNUP_DB, event, signup);
   } catch {
-    return json({ message: "Work Portal is temporarily unavailable; Stripe will retry this event." }, 503);
+    return json({ message: "Verified checkout could not be durably saved. Stripe will retry." }, 503);
   }
-  if (!portalResponse.ok) return json({ message: "Work Portal could not accept the signup; Stripe will retry this event." }, 503);
+  if (typeof waitUntil === "function") {
+    waitUntil(deliverOne(env, stored.messageId).then(() => drainDue(env)).catch(() => {}));
+  }
   return json({ received: true });
 }
 

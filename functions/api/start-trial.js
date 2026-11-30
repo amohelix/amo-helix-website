@@ -1,4 +1,5 @@
 const DEFAULT_SITE_ORIGIN = "https://amohelix.com";
+const STRIPE_API_VERSION = "2025-03-31.basil";
 const PLANS = Object.freeze({
   nexus_core: "STRIPE_PRICE_ID_NEXUS_CORE",
   nexus_pro: "STRIPE_PRICE_ID_NEXUS_PRO",
@@ -82,7 +83,7 @@ export async function onRequestPost({ request, env }) {
   let price;
   try {
     const priceResponse = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, {
-      headers: { authorization: `Bearer ${stripeSecret}` },
+      headers: { authorization: `Bearer ${stripeSecret}`, "stripe-version": STRIPE_API_VERSION },
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
     });
@@ -125,6 +126,7 @@ export async function onRequestPost({ request, env }) {
       method: "POST",
       headers: {
         authorization: `Bearer ${stripeSecret}`,
+        "stripe-version": STRIPE_API_VERSION,
         "content-type": "application/x-www-form-urlencoded",
         "idempotency-key": `amo-signup-${attemptId}`,
       },
