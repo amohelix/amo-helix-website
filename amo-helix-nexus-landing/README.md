@@ -102,6 +102,9 @@ with explicit copy that workspace activation is incomplete.
 The latest Portal routing/activation work is an isolated disabled candidate.
 It is not deployed, and no fresh tenant Work runtime or manager onboarding has
 been proven. Keep `tenant_activation_status` pending and do not enable signup.
+The Portal onboarding GET and manager panel exist in source, but their typed
+audited Agent actions are unfinished, and completion is currently derived from
+saved checks rather than a separate completion receipt.
 
 `tests/fixtures/SELF_SERVE_SIGNATURE_VECTOR_V1.json` is a frozen copy of the
 Portal team's synthetic v1 wire fixture. Its test checks the website's
@@ -119,8 +122,9 @@ The older pilot-request API and private request inbox are retained for access to
 - Complete fresh Core and Pro website trials, WorkOS manager invitations, tenant-runtime activation, and plan-specific Nexus Agent onboarding before changing the live website's Request a pilot path. For Pro, prove dispatch, technician completion, sync, and manager review of a stop. Repeat tenant-isolation and plan-boundary checks. A signed intake receipt or active manager identity alone is not acceptance.
 - Review and approve the customer signup privacy notice and subscription terms; both are prelaunch drafts. Verify cancellation configuration in Stripe Dashboard against the terms.
 
-See `../docs/SELF_SERVE_WEBSITE_DELIVERY.md` for the concise implementation,
-acceptance, and external-dependency checklist.
+See `../docs/SELF_SERVE_WEBSITE_DELIVERY.md` for the implementation and
+external-dependency checklist, and `../docs/SELF_SERVE_ACCEPTANCE_PLAN.md` for
+the step-by-step hosted Core/Pro test plan.
 
 ## Privacy notice route
 

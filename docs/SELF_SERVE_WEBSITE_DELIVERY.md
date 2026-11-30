@@ -39,20 +39,20 @@ Cloudflare's dashboard drag-and-drop of the static folder omits Pages Functions.
 - [x] Collect Core/Pro, technician seat count, company and manager details; create Stripe Checkout with a 30-day trial, monthly per-seat billing, and no onboarding fee.
 - [x] Validate Stripe webhook signature, mode, plan/Price, trial, terms, and quantity. Persist the signed v1 signup and subscription snapshot in the durable outbox; retry safely and reconcile current Stripe state.
 - [x] Carry `technician_count` as both the Stripe line-item quantity and Portal signup field. Portal enforces the purchased seat limit; that candidate is not deployed.
-- [x] Keep signup closed by default. Verify the checkout reference before showing status; use a separately configured signed status URL. Show processing, pending activation, invitation-sent, active, or needs-attention accurately, and require explicit `tenant_activation_status: "active"` before presenting Work Portal continuation.
+- [x] Keep signup closed by default. Verify the checkout reference before showing status; use a separately configured signed status URL. Show processing, pending activation, invitation-sent, active, or needs-attention accurately. Show the fixed Work Portal link only after manager activation and explicit `tenant_activation_status: "active"`.
 - [x] Keep the Billing Portal handoff disabled by default; provide an authenticated operator queue and candidate verified-email recovery path.
 
 ### Still unproven in hosted acceptance
 
 - [ ] Website-generated signed POST reaches the active Portal intake service, with durable acceptance, exact replay, and failure recovery.
-- [ ] Fresh Core and Pro customers receive WorkOS invitations and enter their own verified tenant runtime. The signed-in Nexus Agent completes plan-specific onboarding.
+- [ ] Fresh Core and Pro customers receive WorkOS invitations and enter their own verified tenant runtime. The signed-in Nexus Agent completes plan-specific onboarding from persistent saved state.
 - [ ] Pro manager configures the company, invites a technician, dispatches a stop; technician completes and syncs it; manager reviews it. Verify seat enforcement, tenant isolation, and Core/Pro boundaries.
 - [ ] Trial conversion/cancellation, payment failure/recovery, seat changes, and Billing Portal behavior pass in Stripe test mode; live prices and Billing Portal cancellation configuration are verified.
 
 ### External dependencies and launch blockers
 
 - [ ] Nexus Tech: compose and deploy the signed intake and separate read-only status services; the status response must use the v1 signed GET path and `tenant_activation_status: "pending" | "active" | "needs_attention"`. Emit `active` only with a matching checked tenant route and routed setup receipt; suspended routes return `needs_attention`.
-- [ ] Nexus Tech: deploy the WorkOS invitation, per-company runtime/route activation, manager onboarding route, Nexus Agent plan-aware setup, and technician seat enforcement. Source-only Portal candidates do not count as hosted acceptance.
+- [ ] Nexus Tech: deploy and prove WorkOS invitation, per-company runtime/route activation, the source-composed manager onboarding route/panel, Nexus Agent plan-aware setup, and technician seat enforcement. The current route derives completion from saved checks (no separate onboarding receipt); typed audited Agent write actions are not yet implemented/proven. Source-only Portal candidates do not count as hosted acceptance.
 - [ ] Stripe/AMO Helix: configure separate test/live webhooks and prices, confirm live pricing, and verify cancellation/payment-failure settings.
 - [ ] AMO Helix/Cloudflare: configure D1 migrations, delivery Worker, separate `NEXUS_SELF_SERVE_STATUS_URL`, secrets, Access policy, monitoring, and reviewed legal/privacy/support policies.
 
