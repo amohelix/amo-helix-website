@@ -63,6 +63,7 @@ export async function onRequestGet({ env }) {
         throw new Error("price_not_monthly_or_environment_mismatch");
       }
       return [plan, {
+        price_id: priceId,
         unit_amount: price.unit_amount,
         currency: price.currency,
         interval: price.recurring.interval,

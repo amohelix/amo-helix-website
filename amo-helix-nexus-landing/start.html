@@ -93,9 +93,17 @@
       .then(async response=>{if(!response.ok)throw new Error('Pricing is temporarily unavailable. Please contact AMO Helix.');return response.json()})
       .then(result=>{
         if(typeof result.terms_version!=='string'||!/^[A-Za-z0-9._-]{1,80}$/.test(result.terms_version))throw new Error('Subscription terms are unavailable. Please try again later.');
+        const quoted=result.plans;
+        if(!quoted||typeof quoted!=='object'||!['nexus_core','nexus_pro'].every(plan=>{
+          const price=quoted[plan];
+          return price&&/^price_[A-Za-z0-9]+$/.test(price.price_id)
+            &&Number.isSafeInteger(price.unit_amount)&&price.unit_amount>0
+            &&price.currency==='usd'&&price.interval==='month'&&price.interval_count===1
+            &&(price.mode==='sandbox'||price.mode==='live');
+        }))throw new Error('Pricing is temporarily unavailable. Please try again later.');
         termsVersion=result.terms_version;
         termsLabel.textContent=`(version ${termsVersion})`;
-        prices=result.plans||{};
+        prices=quoted;
         for(const [plan,price] of Object.entries(prices)){
           form.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element=>{
             element.textContent=`${price.mode==='sandbox'?'Sandbox price: ':''}${money(price.unit_amount,price.currency)} per technician / month`;
@@ -124,7 +132,11 @@
       payload.technicians=Number(payload.technicians);
       payload.terms_accepted=payload.terms_accepted==='on';
       payload.terms_version=termsVersion;
-      const attemptIdentity=JSON.stringify([payload.plan,payload.technicians,payload.company_name.trim(),payload.manager_name.trim(),payload.manager_email.trim().toLowerCase(),termsVersion]);
+      const displayedPrice=prices?.[plan];
+      if(!displayedPrice){status.classList.add('error');status.textContent='Pricing is temporarily unavailable. Refresh this page and try again.';return;}
+      payload.quoted_price_id=displayedPrice.price_id;
+      payload.quoted_unit_amount=displayedPrice.unit_amount;
+      const attemptIdentity=JSON.stringify([payload.plan,payload.technicians,payload.company_name.trim(),payload.manager_name.trim(),payload.manager_email.trim().toLowerCase(),termsVersion,displayedPrice.price_id,displayedPrice.unit_amount]);
       let savedAttempt=null;
       try{savedAttempt=JSON.parse(sessionStorage.getItem('nexus-signup-attempt')||'null');}catch{try{sessionStorage.removeItem('nexus-signup-attempt');}catch{}}
       payload.signup_attempt_id=savedAttempt?.identity===attemptIdentity?savedAttempt.id:crypto.randomUUID();

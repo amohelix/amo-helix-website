@@ -30,6 +30,7 @@ test("enabled sandbox prices are read from Stripe and labeled sandbox", async ()
     const body = await response.json();
     assert.equal(body.plans.nexus_core.mode, "sandbox");
     assert.equal(body.plans.nexus_core.unit_amount, 2900);
+    assert.equal(body.plans.nexus_core.price_id, "price_Core123");
     assert.equal(body.terms_version, "terms-v1");
     assert.equal(calls.length, 2);
     assert.ok(calls.every(call => call.version === "2025-03-31.basil"));

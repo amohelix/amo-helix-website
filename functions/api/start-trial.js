@@ -92,6 +92,11 @@ export async function onRequestPost({ request, env }) {
       || typeof priceId !== "string" || !PRICE_ID.test(priceId)) {
     return json({ message: "Trial checkout is being prepared. Please try again later." }, 503);
   }
+  if (input.quoted_price_id !== priceId
+      || !Number.isSafeInteger(input.quoted_unit_amount)
+      || input.quoted_unit_amount <= 0) {
+    return json({ message: "Plan pricing changed. Refresh this page and review the current amount before continuing." }, 409);
+  }
 
   let price;
   try {
@@ -108,6 +113,9 @@ export async function onRequestPost({ request, env }) {
   if (price.id !== priceId || price.active !== true || price.livemode !== liveKey || price.currency !== "usd"
       || price.recurring?.interval !== "month" || price.recurring?.interval_count !== 1) {
     return json({ message: "This plan is temporarily unavailable. Please contact AMO Helix." }, 503);
+  }
+  if (price.unit_amount !== input.quoted_unit_amount) {
+    return json({ message: "Plan pricing changed. Refresh this page and review the current amount before continuing." }, 409);
   }
 
   const metadata = {
