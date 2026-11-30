@@ -103,9 +103,10 @@ The latest Portal routing/activation work is an isolated disabled candidate.
 It is not deployed, and no fresh tenant Work runtime or manager onboarding has
 been proven. Keep `tenant_activation_status` pending and do not enable signup.
 The Portal onboarding GET returns a subscription-derived `technician_seat_limit`
-with the plan, access/runtime state, and saved checks. The Core panel's `complete`
-means only `active_technician` and `field_app` are checked; it does not mean
-company profile, service area/timezone, or knowledge setup is finished. Typed
+with the plan, access/runtime state, and saved checks. Its `checks_passed` state
+means the applicable access/work checks pass. For Core, those are only
+`active_technician` and `field_app`; this does not mean company profile, service
+area/timezone, or knowledge setup is finished. Typed
 audited Agent actions and a separate completion receipt are not implemented
 yet.
 
