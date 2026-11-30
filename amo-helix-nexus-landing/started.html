@@ -28,11 +28,9 @@
       const messages = {
         checkout_pending: "Checkout is still being completed.",
         processing: "Your checkout is verified. We’re preparing your Work Portal invitation.",
-        accepted: "Your trial signup has been accepted. We’re preparing the Work Portal.",
-        organization_pending: "Your Work Portal workspace is being created.",
-        invitation_pending: "Your workspace is ready. Your manager invitation is being prepared.",
-        invitation_sent: "Your manager invitation has been sent. Check the inbox used at checkout.",
-        manager_active: "Your manager account is active. Open your Work Portal invitation or sign in there to continue setup with Nexus Agent.",
+        pending_activation: "Your signup is accepted, but your company workspace is not active yet. Nexus is preparing tenant access. We’ll update this page when activation is confirmed.",
+        invitation_sent: "Your manager invitation has been sent. Check the inbox used at checkout. Workspace activation is still in progress; we’ll update this page when the company workspace is ready.",
+        manager_active: "Your company workspace is active. Open your Work Portal invitation or sign in to continue setup with Nexus Agent.",
         needs_attention: "Your signup needs help from AMO Helix support.",
       };
       let polls = 0;
@@ -43,7 +41,9 @@
           const data = await response.json();
           if (!Object.hasOwn(messages, data.status)) throw new Error("invalid status");
           heading.textContent = data.status === "manager_active" ? "Continue in Work Portal" :
-            data.status === "invitation_sent" ? "Check your inbox" : "Trial signup status";
+            data.status === "invitation_sent" ? "Invitation sent" :
+              data.status === "pending_activation" ? "Workspace activation in progress" :
+                data.status === "needs_attention" ? "Support is needed" : "Trial signup status";
           status.textContent = messages[data.status];
           if (data.status === "needs_attention" && data.support_reference) {
             help.textContent = `Contact AMO Helix support and mention reference ${data.support_reference}.`;

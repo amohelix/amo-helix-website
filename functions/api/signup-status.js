@@ -54,7 +54,13 @@ export async function onRequestGet({ request, env }) {
         || typeof status.support_reference !== "string"
         || !["nexus_core", "nexus_pro"].includes(status.plan)
         || !Number.isSafeInteger(status.trial_end_epoch)) throw new Error("invalid_status");
-    return json({ status: status.status, support_reference: status.support_reference,
+    const tenantActivation = status.tenant_activation_status;
+    if (!["pending", "active"].includes(tenantActivation)) throw new Error("invalid_activation_status");
+    const customerStatus = status.status === "needs_attention" ? "needs_attention"
+      : status.status === "invitation_sent" ? "invitation_sent"
+        : status.status === "manager_active" && tenantActivation === "active" ? "manager_active"
+          : "pending_activation";
+    return json({ status: customerStatus, support_reference: status.support_reference,
       plan: status.plan, trial_end_epoch: status.trial_end_epoch });
   } catch { return json({ status: "processing" }); }
 }

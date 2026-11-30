@@ -89,6 +89,12 @@ and returns only a coarse setup state. Recovery endpoints are implemented in
 the candidate but require configuration, retention/privacy review, and end-to-end
 testing before launch.
 
+After Portal intake acceptance, `/started` shows a separate pending-activation
+state until the signed Portal status reports `tenant_activation_status: "active"`.
+That field is mandatory; missing or unknown values stay in processing. An
+invitation being sent or a manager's identity becoming active does not mean the
+tenant work runtime is ready.
+
 `tests/fixtures/SELF_SERVE_SIGNATURE_VECTOR_V1.json` is a frozen copy of the
 Portal team's synthetic v1 wire fixture. Its test checks the website's
 `signedHeaders` output at the fixture timestamp. This verifies only signature

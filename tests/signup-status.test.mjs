@@ -33,12 +33,70 @@ test("status relays only the portal's coarse verified state", async () => {
     assert.match(init.headers["x-nexus-signature"], /^v1=[a-f0-9]{64}$/);
     return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
       status: "invitation_sent", plan: "nexus_core", trial_end_epoch: 1792592000,
+      tenant_activation_status: "pending",
       manager_email: "hidden@example.com" });
   };
   try {
     const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
     assert.deepEqual(await response.json(), { status: "invitation_sent", support_reference: "SUP-123",
       plan: "nexus_core", trial_end_epoch: 1792592000 });
+  } finally { globalThis.fetch = original; }
+});
+
+test("manager identity is not treated as workspace readiness without an activation state", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).includes("api.stripe.com")) return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+    return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "manager_active", plan: "nexus_pro", trial_end_epoch: 1792592000 });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
+    assert.deepEqual(await response.json(), { status: "processing" });
+  } finally { globalThis.fetch = original; }
+});
+
+test("manager identity stays pending until tenant runtime activation is explicitly pending or active", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).includes("api.stripe.com")) return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+    return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "manager_active", tenant_activation_status: "pending", plan: "nexus_pro",
+      trial_end_epoch: 1792592000 });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
+    assert.deepEqual(await response.json(), { status: "pending_activation", support_reference: "SUP-123",
+      plan: "nexus_pro", trial_end_epoch: 1792592000 });
+  } finally { globalThis.fetch = original; }
+});
+
+test("Work Portal continuation appears only after tenant runtime activation is explicit", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).includes("api.stripe.com")) return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+    return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "manager_active", tenant_activation_status: "active", plan: "nexus_pro",
+      trial_end_epoch: 1792592000 });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
+    assert.deepEqual(await response.json(), { status: "manager_active", support_reference: "SUP-123",
+      plan: "nexus_pro", trial_end_epoch: 1792592000 });
+  } finally { globalThis.fetch = original; }
+});
+
+test("unknown tenant activation values remain in processing", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).includes("api.stripe.com")) return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+    return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "manager_active", tenant_activation_status: "ready", plan: "nexus_pro",
+      trial_end_epoch: 1792592000 });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
+    assert.deepEqual(await response.json(), { status: "processing" });
   } finally { globalThis.fetch = original; }
 });
 
