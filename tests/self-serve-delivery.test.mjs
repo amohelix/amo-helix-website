@@ -34,12 +34,12 @@ function database() {
   return { db, sqlite };
 }
 
-const event = { id: "evt_Test123", type: "checkout.session.completed", livemode: false, data: { object: { id: "cs_Test123" } } };
+const event = { id: "evt_Test123", type: "checkout.session.completed", livemode: false, data: { object: { id: "cs_test_Test123" } } };
 const signup = {
   signup_attempt_id: "4511e24a-e99a-4c70-93f4-c7b309842711",
   company_name: "Example Company", manager_name: "Taylor Example", manager_email: "taylor@example.com",
   plan: "nexus_pro", technician_count: 3, terms_acceptance_version: "terms-v1",
-  stripe_checkout_session_id: "cs_Test123", stripe_customer_id: "cus_Test123",
+  stripe_checkout_session_id: "cs_test_Test123", stripe_customer_id: "cus_Test123",
   stripe_subscription_id: "sub_Test123", stripe_price_id: "price_Pro123",
   subscription_status: "trialing", trial_start_epoch: 1790000000,
   trial_end_epoch: 1792592000, current_period_end_epoch: 1792592000,
