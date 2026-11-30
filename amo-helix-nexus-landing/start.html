@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#050810" />
   <meta name="description" content="Start your 30-day Nexus trial. Choose a plan, set technician seats, and complete secure Stripe checkout." />
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/amo-helix-approved-icon-v4-64.png" />
-  <link rel="stylesheet" href="/styles.css?v=self-service-1" />
+  <link rel="stylesheet" href="/styles.css?v=self-service-2" />
   <title>Start your Nexus free trial | AMO Helix</title>
 </head>
 <body class="signup-page">
@@ -36,8 +36,8 @@
           <fieldset>
             <legend>Choose your plan</legend>
             <div class="signup-plan-options">
-              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_core" required><span><strong>Nexus Core</strong><small>$29 per technician / month</small></span></label>
-              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_pro"><span><strong>Nexus Pro</strong><small>$49 per technician / month</small></span></label>
+              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_core" required><span><strong>Nexus Core</strong><small>Company knowledge and Nexus Talk</small><small data-plan-price="nexus_core">Price unavailable</small></span></label>
+              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_pro"><span><strong>Nexus Pro</strong><small>Core plus the field-work lifecycle</small><small data-plan-price="nexus_pro">Price unavailable</small></span></label>
             </div>
           </fieldset>
           <label class="signup-field"><span>Number of field technicians</span><input id="technicians" name="technicians" type="number" min="1" max="99" step="1" value="1" required inputmode="numeric"><small>Set the number of field technicians to include in your plan.</small></label>
@@ -60,7 +60,9 @@
     const status=document.querySelector('#signup-status');
     const total=document.querySelector('#monthly-total');
     const seats=document.querySelector('#technicians');
-    const rates={nexus_core:29,nexus_pro:49};
+    let prices=null;
+    const submitButton=form.querySelector('button[type="submit"]');
+    submitButton.disabled=true;
     const params=new URLSearchParams(location.search);
     const initialPlan=params.get('plan');
     if(params.get('checkout')==='cancelled'){
@@ -73,13 +75,32 @@
     if(params.get('checkout')==='cancelled'){
       status.textContent='Checkout was canceled. No subscription was started. Your plan selection is still here.';
     }
+    function money(amount,currency){return new Intl.NumberFormat('en-US',{style:'currency',currency:currency.toUpperCase(),maximumFractionDigits:2}).format(amount/100)}
     function updateTotal(){
       const plan=form.querySelector('input[name="plan"]:checked')?.value;
       const quantity=Number(seats.value);
-      total.textContent=plan&&Number.isInteger(quantity)&&quantity>0?`$${rates[plan]*quantity} / month`:'Choose a plan';
+      if(!plan||!Number.isInteger(quantity)||quantity<1||!prices?.[plan]){total.textContent=plan?'Price unavailable':'Choose a plan';return}
+      const price=prices[plan];
+      total.textContent=`${price.mode==='sandbox'?'Sandbox · ':''}${money(price.unit_amount*quantity,price.currency)} / month`;
     }
     form.addEventListener('change',updateTotal);
     form.addEventListener('input',updateTotal);
+    fetch('/api/plans',{credentials:'same-origin',cache:'no-store'})
+      .then(async response=>{if(!response.ok)throw new Error('Pricing is temporarily unavailable. Please contact AMO Helix.');return response.json()})
+      .then(result=>{
+        prices=result.plans||{};
+        for(const [plan,price] of Object.entries(prices)){
+          form.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element=>{
+            element.textContent=`${price.mode==='sandbox'?'Sandbox price: ':''}${money(price.unit_amount,price.currency)} per technician / month`;
+          });
+        }
+        if(prices.nexus_core&&prices.nexus_pro)submitButton.disabled=false;
+        updateTotal();
+      })
+      .catch(error=>{
+        status.textContent=error instanceof Error?error.message:'Pricing is temporarily unavailable. Please contact AMO Helix.';
+        updateTotal();
+      });
     updateTotal();
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -95,7 +116,7 @@
       try{savedAttempt=JSON.parse(sessionStorage.getItem('nexus-signup-attempt')||'null');}catch{try{sessionStorage.removeItem('nexus-signup-attempt');}catch{}}
       payload.signup_attempt_id=savedAttempt?.identity===attemptIdentity?savedAttempt.id:crypto.randomUUID();
       try{sessionStorage.setItem('nexus-signup-attempt',JSON.stringify({identity:attemptIdentity,id:payload.signup_attempt_id}));}catch{}
-      const button=form.querySelector('button[type="submit"]');
+      const button=submitButton;
       button.disabled=true;
       button.textContent='Preparing secure checkout…';
       status.textContent='';

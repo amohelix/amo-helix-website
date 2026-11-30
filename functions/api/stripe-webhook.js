@@ -1,6 +1,6 @@
 const PLANS = Object.freeze({
-  nexus_core: Object.freeze({ priceEnv: "STRIPE_PRICE_ID_NEXUS_CORE", unitCents: 2900 }),
-  nexus_pro: Object.freeze({ priceEnv: "STRIPE_PRICE_ID_NEXUS_PRO", unitCents: 4900 }),
+  nexus_core: "STRIPE_PRICE_ID_NEXUS_CORE",
+  nexus_pro: "STRIPE_PRICE_ID_NEXUS_PRO",
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STRIPE_ID = /^(?:evt|cs|cus|sub|price)_[A-Za-z0-9]+$/;
@@ -73,8 +73,8 @@ function normalizedSignup(session, subscription, env) {
       || metadata.onboarding_fee_cents !== "0"
       || typeof customerId !== "string" || !STRIPE_ID.test(customerId)
       || typeof subscriptionId !== "string" || !STRIPE_ID.test(subscriptionId)
-      || typeof priceId !== "string" || priceId !== env[expectedPlan?.priceEnv]
-      || price.active !== true || price.currency !== "usd" || price.unit_amount !== expectedPlan?.unitCents
+      || typeof priceId !== "string" || priceId !== env[expectedPlan]
+      || price.active !== true || price.livemode !== env.STRIPE_SECRET_KEY.startsWith("sk_live_") || price.currency !== "usd"
       || price.recurring?.interval !== "month" || price.recurring?.interval_count !== 1
       || item.quantity !== quantity
       || subscription.customer !== customerId
@@ -122,7 +122,7 @@ export async function onRequestPost({ request, env }) {
     return json({ message: "Completed checkout is missing subscription details." }, 503);
   }
   const selectedPlan = PLANS[session.metadata?.plan];
-  if (!selectedPlan || typeof env[selectedPlan.priceEnv] !== "string"
+  if (!selectedPlan || typeof env[selectedPlan] !== "string"
       || typeof env.NEXUS_ONBOARDING_WEBHOOK_URL !== "string"
       || typeof env.NEXUS_ONBOARDING_WEBHOOK_SECRET !== "string") {
     return json({ message: "Work Portal provisioning is not configured." }, 503);

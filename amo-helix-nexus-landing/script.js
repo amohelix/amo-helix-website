@@ -36,6 +36,29 @@ const demoWindow = document.querySelector('.demo-window');
 const demoButton = document.querySelector('.mic-button');
 const demoLabel = document.querySelector('.mic-label');
 
+if (document.querySelector('[data-plan-price]')) {
+  fetch('/api/plans', { credentials: 'same-origin', cache: 'no-store' })
+    .then(async response => {
+      if (!response.ok) throw new Error('pricing_unavailable');
+      return response.json();
+    })
+    .then(result => {
+      for (const [plan, details] of Object.entries(result.plans || {})) {
+        document.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element => {
+          element.textContent = `${details.mode === 'sandbox' ? 'Sandbox: ' : ''}${new Intl.NumberFormat('en-US', {
+            style: 'currency', currency: details.currency.toUpperCase(), maximumFractionDigits: 2
+          }).format(details.unit_amount / 100)}`;
+          element.setAttribute('aria-label', `${details.mode === 'sandbox' ? 'Sandbox' : 'Current'} price`);
+        });
+      }
+    })
+    .catch(() => {
+      document.querySelectorAll('[data-plan-price]').forEach(element => {
+        element.textContent = 'Price unavailable';
+      });
+    });
+}
+
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 16));
 
 navToggle.addEventListener('click', () => {

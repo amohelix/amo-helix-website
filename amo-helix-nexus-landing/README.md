@@ -10,7 +10,7 @@ A responsive, dependency-free landing page for **Nexus by AMO Helix**.
 - Configurable industry examples
 - Human-review and governance positioning
 - Self-service Nexus Core and Pro trial entry
-- Technician-seat calculation and Stripe Checkout session creation
+- Stripe-backed Core/Pro price display, technician-seat calculation, and Checkout session creation
 - Stripe webhook handoff for verified trial subscriptions and Work Portal invitations
 - Mobile navigation
 - Accessibility basics and reduced-motion support
@@ -39,9 +39,9 @@ Authoritative Cloudflare Pages project: **amo-helix-website**.
 
 ## Self-service trial and Work Portal handoff
 
-The public signup page is `/start`. It collects the plan, technician seat count, company name, and manager name/email. `/api/start-trial` creates a Stripe Checkout subscription with a 30-day trial and a monthly per-technician price. The site does not collect card details.
+The public signup page is `/start`. It collects the plan, technician seat count, company name, and manager name/email. `/api/plans` reads the configured active monthly Stripe Prices and returns their amount and test/live mode; the browser does not contain a hard-coded subscription amount. `$29` Core and `$49` Pro are sandbox values from the internal trial spec, not approved live prices. `/api/start-trial` creates a Stripe Checkout subscription with a 30-day trial and the configured monthly per-technician Price. The site does not collect card details.
 
-When Stripe reports `checkout.session.completed`, `/api/stripe-webhook` verifies the signature, looks up the subscription, and checks the selected price, technician quantity, and trial length. It then calls the configured Nexus Work Portal provisioning endpoint. The Portal service must create the company workspace and manager invitation idempotently before returning success. Nexus handles the rest of company setup in the Work Portal after the manager accepts the invitation.
+The current draft webhook handles the initial `checkout.session.completed` event. It is not yet the production lifecycle integration: delivery is synchronous, there is no customer-visible provisioning status, and subscription updates, cancellations, failed payments, and seat changes still need a versioned contract with Nexus Tech. Keep this PR in draft until an internal checkout-to-manager-review flow succeeds.
 
 Configure these Cloudflare Pages secrets/variables separately for test and live environments:
 
@@ -55,14 +55,17 @@ Configure these Cloudflare Pages secrets/variables separately for test and live 
 
 Stripe must send `checkout.session.completed` events to `https://amohelix.com/api/stripe-webhook` in production. Keep test and live keys, Price IDs, and webhook secrets separated. The Portal endpoint must deduplicate the `Idempotency-Key` Stripe event ID and retry safely. If it returns a failure, the website webhook returns 503 so Stripe retries delivery.
 
-The `/started` page tells the customer to watch for the Work Portal invitation. The page does not provision accounts itself; the verified webhook handoff does.
+The `/started` page is currently only a placeholder. Replace it with a reliable customer-safe provisioning status and recovery path after the Work Portal status contract is agreed.
 
 The older pilot-request API and private request inbox are retained for access to historical inquiries. They are not linked from the public customer journey.
 
 ### Launch gates
 
-- Configure and verify Stripe test-mode Prices with the agreed monthly amounts, trial behavior, and no onboarding fee.
+- Confirm approved live monthly prices and create matching Stripe live Prices; keep test and live configuration separate. The currently documented `$29`/`$49` prices are sandbox values only.
+- Configure and verify Stripe test-mode Prices, trial behavior, and no onboarding fee.
 - Implement and configure the Work Portal provisioning endpoint and manager invitation lifecycle.
+- Agree with Nexus Tech on a versioned, durable, idempotent signup and subscription lifecycle contract, including status lookup and invitation recovery.
+- Complete an internal checkout-to-manager-review test before changing the live website's Request a pilot path.
 - Replace the existing TestFlight-only privacy notice with a customer signup/privacy notice and publish reviewed subscription terms.
 - Verify checkout, webhook retry/idempotency, manager invitation, and Portal onboarding end to end before enabling the live CTA.
 

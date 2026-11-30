@@ -2,6 +2,8 @@
 
 This contract connects the AMO Helix website signup and Stripe checkout to the Nexus Work Portal. The marketing site owns signup fields and Stripe Checkout. The Work Portal owns customer organization provisioning, manager invitation, and all remaining Nexus-assisted onboarding after the manager accepts the invitation.
 
+This document records the website's proposed request shape. It is not yet the agreed production contract. Nexus Tech and the COO website task must confirm authenticated intake, durable delivery, lifecycle events, status lookup, and recovery behavior before the draft PR is made ready or merged.
+
 ## Customer sequence
 
 1. Customer visits `amohelix.com` and chooses Start free trial.
@@ -13,7 +15,22 @@ This contract connects the AMO Helix website signup and Stripe checkout to the N
 7. Portal provisions the company workspace and queues the initial manager invitation. The website success page asks the customer to watch for that invitation.
 8. After accepting the invitation, the manager enters the Work Portal. The Nexus agent completes the remaining company setup, including company workflow, work orders, inventory, technician invitations, and app access.
 
-The customer authorizes the subscription through Stripe Checkout. The manager invitation arrives only after checkout completion has been verified and the Portal has accepted the provisioning event.
+The customer authorizes the subscription through Stripe Checkout. The manager invitation arrives only after checkout completion has been verified and the Portal has accepted the provisioning event. The current website success page is provisional until the Portal reports a durable provisioning status and recovery path.
+
+## Server-authoritative plan feature matrix
+
+The website's plan descriptions must match `commercial-nexus/src/commercial_nexus/product_entitlements.py`:
+
+| Nexus Core | Nexus Pro adds |
+|---|---|
+| Nexus Talk | Work dispatch |
+| Knowledge capture, categorization, and approval | Assigned work |
+| Organization-wide memory retrieval and organization briefs | Ticket briefs and ticket-level memory retrieval |
+|  | Work execution, evidence capture, submission, and manager work review |
+
+Knowledge approval in Core and manager review of submitted field work in Pro are separate entitlements. The website must not describe field-work capture, evidence, submission, or manager work review as Core features.
+
+The `$29` Core and `$49` Pro amounts in the internal trial spec are sandbox values only. Production pricing must come from the configured live Stripe Price objects after approval; the website must not hard-code those sandbox amounts as live prices.
 
 ## Website to Portal request
 

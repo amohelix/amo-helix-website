@@ -1,7 +1,7 @@
 const DEFAULT_SITE_ORIGIN = "https://amohelix.com";
 const PLANS = Object.freeze({
-  nexus_core: Object.freeze({ priceEnv: "STRIPE_PRICE_ID_NEXUS_CORE", unitCents: 2900 }),
-  nexus_pro: Object.freeze({ priceEnv: "STRIPE_PRICE_ID_NEXUS_PRO", unitCents: 4900 }),
+  nexus_core: "STRIPE_PRICE_ID_NEXUS_CORE",
+  nexus_pro: "STRIPE_PRICE_ID_NEXUS_PRO",
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PRICE_ID = /^price_[A-Za-z0-9]+$/;
@@ -66,8 +66,10 @@ export async function onRequestPost({ request, env }) {
   }
 
   const stripeSecret = env.STRIPE_SECRET_KEY;
-  const priceId = env[PLANS[plan].priceEnv];
-  if (typeof stripeSecret !== "string" || !stripeSecret.startsWith("sk_")
+  const priceId = env[PLANS[plan]];
+  const liveKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_live_");
+  const testKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_test_");
+  if ((!liveKey && !testKey)
       || typeof priceId !== "string" || !PRICE_ID.test(priceId)) {
     return json({ message: "Trial checkout is being prepared. Please try again later." }, 503);
   }
@@ -84,8 +86,7 @@ export async function onRequestPost({ request, env }) {
   } catch {
     return json({ message: "Secure checkout is temporarily unavailable. Please retry." }, 502);
   }
-  if (price.id !== priceId || price.active !== true || price.currency !== "usd"
-      || price.unit_amount !== PLANS[plan].unitCents
+  if (price.id !== priceId || price.active !== true || price.livemode !== liveKey || price.currency !== "usd"
       || price.recurring?.interval !== "month" || price.recurring?.interval_count !== 1) {
     return json({ message: "This plan is temporarily unavailable. Please contact AMO Helix." }, 503);
   }
