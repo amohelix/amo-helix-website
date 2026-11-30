@@ -31,6 +31,20 @@ export async function onRequestGet({ env }) {
   const stripeSecret = env.STRIPE_SECRET_KEY;
   const liveKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_live_");
   const testKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_test_");
+  if (testKey) {
+    try {
+      const siteOrigin = new URL(env.SIGNUP_SITE_ORIGIN);
+      if (siteOrigin.protocol !== "https:" || siteOrigin.origin !== env.SIGNUP_SITE_ORIGIN
+          || ["amohelix.com", "www.amohelix.com"].includes(siteOrigin.hostname.replace(/\.$/, ""))) {
+        throw new Error("test_origin_required");
+      }
+    } catch {
+      return json({ message: "Test pricing is available only in the trial preview." }, 503);
+    }
+  }
+  if (liveKey && env.SIGNUP_SITE_ORIGIN !== "https://amohelix.com") {
+    return json({ message: "Live pricing is available only on the public website." }, 503);
+  }
   if ((!liveKey && !testKey) || !env[PLANS.nexus_core] || !env[PLANS.nexus_pro]) {
     return json({ message: "Current plan pricing is unavailable." }, 503);
   }

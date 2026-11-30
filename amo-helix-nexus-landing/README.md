@@ -65,6 +65,7 @@ signup-to-manager-review path remains unproven. See
 Configure these Cloudflare Pages secrets/variables separately for test and live environments:
 
 - `SIGNUP_SITE_ORIGIN`: exact HTTPS origin for that environment; production is `https://amohelix.com`.
+- Stripe test keys require an explicit non-public preview origin. Both plan lookup and Checkout creation reject test keys on the public `amohelix.com` origin, including `www` and trailing-dot aliases. Live keys are accepted only with the exact `https://amohelix.com` origin.
 - `STRIPE_SECRET_KEY`: Stripe secret key for the matching environment.
 - `STRIPE_PRICE_ID_NEXUS_CORE`: recurring per-technician Core price.
 - `STRIPE_PRICE_ID_NEXUS_PRO`: recurring per-technician Pro price.

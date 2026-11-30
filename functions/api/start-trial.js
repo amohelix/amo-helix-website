@@ -78,6 +78,12 @@ export async function onRequestPost({ request, env }) {
   const priceId = env[PLANS[plan]];
   const liveKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_live_");
   const testKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_test_");
+  if (testKey && ["amohelix.com", "www.amohelix.com"].includes(new URL(siteOrigin).hostname.replace(/\.$/, ""))) {
+    return json({ message: "Test checkout is available only in the trial preview." }, 503);
+  }
+  if (liveKey && siteOrigin !== DEFAULT_SITE_ORIGIN) {
+    return json({ message: "Live checkout is available only on the public website." }, 503);
+  }
   if ((!liveKey && !testKey)
       || typeof priceId !== "string" || !PRICE_ID.test(priceId)) {
     return json({ message: "Trial checkout is being prepared. Please try again later." }, 503);
