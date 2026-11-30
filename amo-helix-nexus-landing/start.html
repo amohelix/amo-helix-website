@@ -20,10 +20,10 @@
   <main id="signup" class="signup-main">
     <div class="shell signup-layout">
       <section class="signup-intro">
-        <p class="eyebrow"><span></span> NEXUS SELF-SERVICE PREVIEW</p>
+        <p class="eyebrow"><span></span> NEXUS TRIAL</p>
         <h1>Set up your field team.</h1>
-        <p class="hero-lede">Self-service signup is being prepared. When available, choose your plan and technician seats, add your company and manager details, and complete secure Stripe checkout. Nexus will verify and activate your company workspace before you continue in the Work Portal.</p>
-        <p class="legal-draft-banner">Trial signup is not open yet. Privacy and subscription terms are draft versions under review.</p>
+        <p class="hero-lede">Choose your plan and technician seats, add your company and manager details, and complete secure Stripe checkout. Nexus will verify and activate your company workspace before you continue in the Work Portal.</p>
+        <p id="trial-availability" class="legal-draft-banner" role="status" aria-live="polite">Checking trial availability…</p>
         <ol class="signup-steps" aria-label="Signup steps">
           <li><strong>Choose your plan</strong><span>Set technician seats for Core or Pro.</span></li>
           <li><strong>Complete Stripe checkout</strong><span>Start a 30-day trial with monthly billing afterward.</span></li>
@@ -59,6 +59,7 @@
   <script>
     const form=document.querySelector('#trial-form');
     const status=document.querySelector('#signup-status');
+    const availability=document.querySelector('#trial-availability');
     const total=document.querySelector('#monthly-total');
     const seats=document.querySelector('#technicians');
     let prices=null;
@@ -96,10 +97,15 @@
           });
         }
         if(prices.nexus_core&&prices.nexus_pro)submitButton.disabled=false;
+        if(Object.values(prices).some(price=>price.mode==='sandbox')){
+          availability.textContent='Sandbox preview. Live customer signup is not open.';
+        }else{
+          availability.hidden=true;
+        }
         updateTotal();
       })
       .catch(error=>{
-        status.textContent=error instanceof Error?error.message:'Pricing is temporarily unavailable. Please contact AMO Helix.';
+        availability.textContent=error instanceof Error?error.message:'Pricing is temporarily unavailable. Please contact AMO Helix.';
         updateTotal();
       });
     updateTotal();
