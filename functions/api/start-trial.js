@@ -27,8 +27,9 @@ export async function onRequestPost({ request, env }) {
   }
   let siteOrigin;
   try {
-    const configuredOrigin = new URL(env.SIGNUP_SITE_ORIGIN || DEFAULT_SITE_ORIGIN);
-    if (configuredOrigin.protocol !== "https:" || configuredOrigin.origin !== (env.SIGNUP_SITE_ORIGIN || DEFAULT_SITE_ORIGIN)
+    if (typeof env.SIGNUP_SITE_ORIGIN !== "string") throw new Error("missing_site_origin");
+    const configuredOrigin = new URL(env.SIGNUP_SITE_ORIGIN);
+    if (configuredOrigin.protocol !== "https:" || configuredOrigin.origin !== env.SIGNUP_SITE_ORIGIN
         || configuredOrigin.username || configuredOrigin.password || configuredOrigin.pathname !== "/"
         || configuredOrigin.search || configuredOrigin.hash) throw new Error("invalid_site_origin");
     siteOrigin = configuredOrigin.origin;
