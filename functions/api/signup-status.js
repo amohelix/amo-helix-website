@@ -2,6 +2,7 @@ import { signedHeaders } from "../lib/self-serve-delivery.js";
 
 const SESSION = /^cs_(?:test_|live_)?[A-Za-z0-9]{8,200}$/;
 const REFERENCE = /^ref_[a-f0-9]{48}$/;
+const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PORTAL_STATUS = new Set(["accepted", "organization_pending", "invitation_pending",
   "invitation_sent", "manager_active", "needs_attention"]);
 const STATUS_PATH = "/v1/platform/self-serve/signups";
@@ -46,13 +47,14 @@ export async function onRequestGet({ request, env }) {
   }
   let row;
   try {
-    row = await env.SIGNUP_DB.prepare(`SELECT state, reference_id FROM portal_deliveries
+    row = await env.SIGNUP_DB.prepare(`SELECT state, reference_id, message_id FROM portal_deliveries
       WHERE kind='signup.checkout_verified' AND checkout_session_id=?`).bind(sessionId).first();
   } catch {
     return json({ message: "Signup status is temporarily unavailable." }, 503);
   }
   if (!row) return json({ status: "processing" });
-  if (row.state === "rejected") return json({ status: "needs_attention" });
+  if (row.state === "rejected") return json({ status: "needs_attention",
+    ...(MESSAGE_ID.test(row.message_id || "") ? { support_reference: `WEB-${row.message_id.toLowerCase()}` } : {}) });
   if (row.state !== "delivered" || !REFERENCE.test(row.reference_id || "")) {
     return json({ status: "processing" });
   }

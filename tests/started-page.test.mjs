@@ -12,7 +12,7 @@ test("Work Portal link is hidden until the verified status adapter reports manag
 
 test("pending invitation copy does not claim the company workspace is ready", () => {
   assert.match(html, /invitation_sent:[^\n]*confirms invitation delivery only/);
-  assert.match(html, /needs_attention:[^\n]*activation needs attention and is not complete/);
+  assert.match(html, /needs_attention:[^\n]*couldn’t finish setting up your company workspace/);
 });
 
 test("support-needed status keeps billing recovery and manual recovery checks available", async () => {

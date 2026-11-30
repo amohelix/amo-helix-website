@@ -38,6 +38,24 @@ test("a temporary signup database failure asks the manager to retry status", asy
   } finally { globalThis.fetch = original; }
 });
 
+test("rejected delivery gives support the exact opaque operator queue reference", async () => {
+  const messageId = "4511e24a-e99a-4c70-93f4-c7b309842710";
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.match(String(url), /api\.stripe\.com/);
+    return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env({
+      state: "rejected", reference_id: null, message_id: messageId,
+      manager_email: "hidden@example.com",
+    }) });
+    assert.deepEqual(await response.json(), {
+      status: "needs_attention", support_reference: `WEB-${messageId}`,
+    });
+  } finally { globalThis.fetch = original; }
+});
+
 test("status relays only the portal's coarse verified state", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
