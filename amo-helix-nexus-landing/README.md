@@ -112,7 +112,7 @@ The older pilot-request API and private request inbox are retained for access to
 - Configure and verify Stripe test-mode Prices, trial behavior, and no onboarding fee.
 - Publish the self-service endpoint in the active customer-work service; the current Portal message says the existing intake code is only in an older staging entrypoint.
 - Freeze and test the separate manager billing handoff request/signature/replay contract with Nexus Tech.
-- Complete an internal checkout-to-manager-review test before changing the live website's Request a pilot path.
+- Complete fresh Core and Pro website trials, WorkOS manager invitations, tenant-runtime activation, and plan-specific Nexus Agent onboarding before changing the live website's Request a pilot path. For Pro, prove dispatch, technician completion, sync, and manager review of a stop. Repeat tenant-isolation and plan-boundary checks. A signed intake receipt or active manager identity alone is not acceptance.
 - Review and approve the customer signup privacy notice and subscription terms; both are prelaunch drafts. Verify cancellation configuration in Stripe Dashboard against the terms.
 - Verify checkout, webhook retry/idempotency, manager invitation, and Portal onboarding end to end before enabling the live CTA.
 
