@@ -6,7 +6,7 @@ import { onRequestPost } from "../functions/api/billing/portal-session.js";
 import { onRequestPost as verifyRecoveryCode } from "../functions/api/billing/recovery/verify.js";
 import { createStripeBillingPortalSession } from "../functions/lib/stripe-billing.js";
 import { storeVerifiedCheckout } from "../functions/lib/self-serve-delivery.js";
-import { hmacHex } from "../functions/lib/service-auth.js";
+import { hmacHex, readSignedServiceRequest } from "../functions/lib/service-auth.js";
 
 const secretHex = "ab".repeat(32);
 const nonce = "4511e24a-e99a-4c70-93f4-c7b309842711";
@@ -62,6 +62,25 @@ async function signedRequest(body, nowEpoch) {
       "x-nexus-timestamp": String(nowEpoch), "x-nexus-signature": `v1=${signature}`,
       "idempotency-key": body.nonce }, body: raw });
 }
+
+test("website accepts the frozen Portal billing signature bytes", async () => {
+  const vector = JSON.parse(readFileSync(new URL("./fixtures/SELF_SERVE_BILLING_SIGNATURE_VECTOR_V1.json", import.meta.url), "utf8"));
+  const request = new Request(`https://amohelix.example${vector.path}`, {
+    method: vector.method,
+    headers: { "content-type": "application/json", "x-nexus-key-id": vector.key_id,
+      "x-nexus-timestamp": String(vector.timestamp_epoch), "x-nexus-signature": vector.signature,
+      "idempotency-key": vector.idempotency_key },
+    body: vector.body_utf8,
+  });
+  assert.equal(await readSignedServiceRequest(request, {
+    keyId: vector.key_id, secretHex: vector.secret_hex, path: vector.path,
+    maxBytes: 4_096, nowEpoch: vector.timestamp_epoch,
+  }), vector.body_utf8);
+  const payload = JSON.parse(vector.body_utf8);
+  assert.equal(payload.nonce, vector.idempotency_key);
+  assert.equal(payload.expires_at_epoch, vector.timestamp_epoch + 120);
+  assert.equal(payload.stripe_subscription_id, "sub_Billing123");
+});
 
 test("signed manager billing handoff checks Stripe binding and rejects nonce replay", async () => {
   const { db, sqlite } = database();
