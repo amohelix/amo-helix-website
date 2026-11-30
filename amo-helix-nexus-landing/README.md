@@ -96,6 +96,9 @@ That field is mandatory; missing or unknown values stay in processing. An
 invitation being sent or a manager's identity becoming active does not mean the
 tenant work runtime is ready.
 
+`tenant_activation_status: "needs_attention"` is surfaced as a support state
+with explicit copy that workspace activation is incomplete.
+
 The latest Portal routing/activation work is an isolated disabled candidate.
 It is not deployed, and no fresh tenant Work runtime or manager onboarding has
 been proven. Keep `tenant_activation_status` pending and do not enable signup.
@@ -111,11 +114,13 @@ The older pilot-request API and private request inbox are retained for access to
 
 - Confirm approved live monthly prices and create matching Stripe live Prices; keep test and live configuration separate. The currently documented `$29`/`$49` prices are sandbox values only.
 - Configure and verify Stripe test-mode Prices, trial behavior, and no onboarding fee.
-- Publish the self-service endpoint in the active customer-work service; the current Portal message says the existing intake code is only in an older staging entrypoint.
+- Deploy the signed intake and independently configured read-only status services; the current Portal versions remain source-only candidates.
 - Freeze and test the separate manager billing handoff request/signature/replay contract with Nexus Tech.
 - Complete fresh Core and Pro website trials, WorkOS manager invitations, tenant-runtime activation, and plan-specific Nexus Agent onboarding before changing the live website's Request a pilot path. For Pro, prove dispatch, technician completion, sync, and manager review of a stop. Repeat tenant-isolation and plan-boundary checks. A signed intake receipt or active manager identity alone is not acceptance.
 - Review and approve the customer signup privacy notice and subscription terms; both are prelaunch drafts. Verify cancellation configuration in Stripe Dashboard against the terms.
-- Verify checkout, webhook retry/idempotency, manager invitation, and Portal onboarding end to end before enabling the live CTA.
+
+See `../docs/SELF_SERVE_WEBSITE_DELIVERY.md` for the concise implementation,
+acceptance, and external-dependency checklist.
 
 ## Privacy notice route
 
