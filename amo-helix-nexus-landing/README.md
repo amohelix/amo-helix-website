@@ -95,6 +95,10 @@ That field is mandatory; missing or unknown values stay in processing. An
 invitation being sent or a manager's identity becoming active does not mean the
 tenant work runtime is ready.
 
+The latest Portal routing/activation work is an isolated disabled candidate.
+It is not deployed, and no fresh tenant Work runtime or manager onboarding has
+been proven. Keep `tenant_activation_status` pending and do not enable signup.
+
 `tests/fixtures/SELF_SERVE_SIGNATURE_VECTOR_V1.json` is a frozen copy of the
 Portal team's synthetic v1 wire fixture. Its test checks the website's
 `signedHeaders` output at the fixture timestamp. This verifies only signature

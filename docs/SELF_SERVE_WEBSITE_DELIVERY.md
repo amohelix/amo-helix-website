@@ -1,6 +1,6 @@
 # Website signup delivery candidate
 
-This SSD branch is a test candidate. The public signup CTA remains off. The active customer-work service does not yet expose the self-service intake route; Nexus Tech is defining and testing the runtime bridge. No live signup or live onboarding is claimed.
+This SSD branch is a test candidate. The public signup CTA remains off. Nexus Tech reports a new isolated candidate for checked per-company Work target routing and a separate activation role, but it is disabled and has not been deployed. No migration or live tenant service is deployed, and new-tenant Work runtime and manager onboarding remain unproven. The active customer-work service does not yet expose the self-service intake route. Keep `tenant_activation_status` pending until the separately verified tenant-runtime activation receipt exists; do not infer it from intake acceptance, provider binding, or manager membership. No live signup or live onboarding is claimed.
 
 ## What is implemented
 
