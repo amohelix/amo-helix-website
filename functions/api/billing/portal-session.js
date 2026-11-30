@@ -79,6 +79,7 @@ export async function onRequestPost({ request, env, fetcher = fetch, nowEpoch = 
       .bind(input.nonce, nonceBodyHash, nowEpoch * 1000, input.expires_at_epoch * 1000).run();
     if (reserved.meta?.changes !== 1) return json({ message: "This billing request has already been used." }, 409);
     const session = await createStripeBillingPortalSession(env, input.stripe_customer_id, {
+      subscriptionId: input.stripe_subscription_id,
       returnUrl, idempotencyKey: `portal-${input.nonce}`,
       cancellationMode: input.cancellation_mode, fetcher,
     });

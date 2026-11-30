@@ -12,6 +12,10 @@ const secretHex = "ab".repeat(32);
 const nonce = "4511e24a-e99a-4c70-93f4-c7b309842711";
 const referenceId = `ref_${"a".repeat(48)}`;
 const portalUrl = `https://billing.stripe.com/p/session?secret=test_${"A".repeat(40)}`;
+const portalSession = (configuration, returnUrl, url = portalUrl) => ({
+  object: "billing_portal.session", configuration, customer: "cus_Billing123",
+  return_url: returnUrl, livemode: false, flow: { type: "subscription_cancel" }, url,
+});
 const event = { id: "evt_BillingTest123", type: "checkout.session.completed", livemode: false,
   data: { object: { id: "cs_test_Billing123" } } };
 const signup = {
@@ -88,8 +92,11 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
     assert.match(String(url), /\/v1\/billing_portal\/sessions$/);
     assert.equal(new URLSearchParams(init.body).get("customer"), signup.stripe_customer_id);
     assert.equal(new URLSearchParams(init.body).get("return_url"), env.NEXUS_WORK_PORTAL_RETURN_URL);
+    assert.equal(new URLSearchParams(init.body).get("flow_data[type]"), "subscription_cancel");
+    assert.equal(new URLSearchParams(init.body).get("flow_data[subscription_cancel][subscription]"), signup.stripe_subscription_id);
     configurations.push(new URLSearchParams(init.body).get("configuration"));
-    return Response.json({ url: portalUrl });
+    return Response.json(portalSession(new URLSearchParams(init.body).get("configuration"),
+      env.NEXUS_WORK_PORTAL_RETURN_URL));
   };
   const request = await signedRequest(body, nowEpoch);
   const first = await onRequestPost({ request, env, fetcher, nowEpoch });
@@ -134,33 +141,54 @@ test("Stripe portal session needs an explicit configuration and current URL shap
   const fetcher = async (_url, init) => {
     calls += 1;
     configurations.push(new URLSearchParams(init.body).get("configuration"));
-    return Response.json({ url: portalUrl });
+    return Response.json(portalSession(new URLSearchParams(init.body).get("configuration"),
+      "https://work.amohelix.com/staging-portal"));
   };
   await assert.rejects(createStripeBillingPortalSession(
     { STRIPE_SECRET_KEY: valid.STRIPE_SECRET_KEY }, "cus_Billing123",
-    { returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test",
+    { subscriptionId: "sub_Billing123", returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test",
       cancellationMode: "at_period_end", fetcher },
   ), /billing_session_configuration_invalid/);
   assert.equal(calls, 0);
   assert.equal((await createStripeBillingPortalSession(valid, "cus_Billing123", {
-    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test",
+    subscriptionId: "sub_Billing123", returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test",
     cancellationMode: "at_period_end", fetcher,
   })).url, portalUrl);
   assert.equal((await createStripeBillingPortalSession(valid, "cus_Billing123", {
-    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-now",
+    subscriptionId: "sub_Billing123", returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-now",
     cancellationMode: "immediately", fetcher,
   })).url, portalUrl);
   assert.deepEqual(configurations, [valid.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
     valid.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]);
   await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
-    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-invalid",
+    subscriptionId: "sub_Billing123", returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-invalid",
     cancellationMode: "other", fetcher,
   }), /billing_session_configuration_invalid/);
   assert.equal(calls, 2);
-  const hostile = async () => Response.json({ url: `${portalUrl}&redirect=https://evil.example` });
   await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
-    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-2",
+    subscriptionId: "sub_wrong/other", returnUrl: "https://work.amohelix.com/staging-portal",
+    idempotencyKey: "billing-test-wrong-subscription", cancellationMode: "at_period_end", fetcher,
+  }), /billing_session_configuration_invalid/);
+  assert.equal(calls, 2);
+  const hostile = async () => Response.json(portalSession(valid.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
+    "https://work.amohelix.com/staging-portal", `${portalUrl}&redirect=https://evil.example`));
+  await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
+    subscriptionId: "sub_Billing123", returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-2",
     cancellationMode: "at_period_end", fetcher: hostile,
+  }), /billing_session_create_failed/);
+  const mismatched = async () => Response.json(portalSession(
+    valid.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID,
+    "https://work.amohelix.com/staging-portal"));
+  await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
+    subscriptionId: "sub_Billing123", returnUrl: "https://work.amohelix.com/staging-portal",
+    idempotencyKey: "billing-test-mismatch", cancellationMode: "at_period_end", fetcher: mismatched,
+  }), /billing_session_create_failed/);
+  const wrongModeUrl = async () => Response.json(portalSession(
+    valid.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
+    "https://work.amohelix.com/staging-portal", portalUrl.replace("secret=test_", "secret=live_")));
+  await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
+    subscriptionId: "sub_Billing123", returnUrl: "https://work.amohelix.com/staging-portal",
+    idempotencyKey: "billing-test-live-link", cancellationMode: "at_period_end", fetcher: wrongModeUrl,
   }), /billing_session_create_failed/);
 });
 
@@ -200,9 +228,13 @@ test("verified-email recovery sends both cancellation paths once", async () => {
     if (String(url).includes("/v1/subscriptions/")) return Response.json(current);
     if (String(url).endsWith("/v1/billing_portal/sessions")) {
       const configuration = new URLSearchParams(init.body).get("configuration");
+      assert.equal(new URLSearchParams(init.body).get("flow_data[type]"), "subscription_cancel");
+      assert.equal(new URLSearchParams(init.body).get("flow_data[subscription_cancel][subscription]"), signup.stripe_subscription_id);
       configurations.push(configuration);
-      return Response.json({ url: configuration === env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID
-        ? portalUrl : portalUrl.replace(/A/g, "B") });
+      return Response.json(portalSession(configuration,
+        "https://amohelix.com/billing-recovery.html?done=1",
+        configuration === env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID
+          ? portalUrl : portalUrl.replace(/A/g, "B")));
     }
     if (String(url).endsWith("/emails")) {
       sent.push(JSON.parse(init.body));
@@ -220,7 +252,7 @@ test("verified-email recovery sends both cancellation paths once", async () => {
   assert.deepEqual(configurations, [env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
     env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].text, /Manage billing or cancel at period end:/);
+  assert.match(sent[0].text, /Review cancellation at period end:/);
   assert.match(sent[0].text, /Review immediate cancellation:/);
   assert.ok(sent[0].text.includes(portalUrl));
   assert.ok(sent[0].text.includes(portalUrl.replace(/A/g, "B")));

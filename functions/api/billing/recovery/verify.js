@@ -62,7 +62,7 @@ export async function onRequestPost({ request, env, fetcher = fetch, now = Date.
       FROM portal_deliveries d JOIN subscription_delivery_state s ON s.subscription_id=d.subscription_id
       WHERE d.kind='signup.checkout_verified' AND d.state='delivered' AND d.manager_email_hmac=?
       ORDER BY d.created_at_ms DESC LIMIT 20`).bind(emailHmac).all();
-    const customerIds = new Set();
+    const subscriptions = new Map();
     for (const row of matches.results || []) {
       const prior = JSON.parse(row.latest_snapshot_json);
       if (["canceled", "incomplete_expired"].includes(prior.status)) continue;
@@ -70,23 +70,25 @@ export async function onRequestPost({ request, env, fetcher = fetch, now = Date.
       const current = normalizedSubscription(stripe, env, prior.trial_end_epoch);
       if (current && current.stripe_subscription_id === row.subscription_id
           && current.stripe_customer_id === prior.stripe_customer_id
-          && !["canceled", "incomplete_expired"].includes(current.status)) customerIds.add(current.stripe_customer_id);
+          && !["canceled", "incomplete_expired"].includes(current.status)) {
+        subscriptions.set(current.stripe_subscription_id, current.stripe_customer_id);
+      }
     }
     const returnUrl = siteReturnUrl(env);
     const links = [];
-    for (const [index, customerId] of [...customerIds].entries()) {
+    for (const [index, [subscriptionId, customerId]] of [...subscriptions].entries()) {
       const periodEnd = await createStripeBillingPortalSession(env, customerId, {
-        returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-end`,
+        subscriptionId, returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-end`,
         cancellationMode: "at_period_end", fetcher,
       });
       const immediate = await createStripeBillingPortalSession(env, customerId, {
-        returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-now`,
+        subscriptionId, returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-now`,
         cancellationMode: "immediately", fetcher,
       });
-      links.push(`Manage billing or cancel at period end:\n${periodEnd.url}\n\nReview immediate cancellation:\n${immediate.url}`);
+      links.push(`Nexus subscription ${index + 1}\nReview cancellation at period end:\n${periodEnd.url}\n\nReview immediate cancellation:\n${immediate.url}`);
     }
     const message = links.length
-      ? `Use a secure Stripe link below to review billing or cancel a Nexus subscription. Stripe asks you to confirm any cancellation; opening a link does not change your subscription. Each link expires shortly.\n\n${links.join("\n\n")}\n\nIf you cannot access the billing page, contact kevin@amohelix.com.`
+      ? `Use a secure Stripe link below to review cancellation of a Nexus subscription. Stripe asks you to confirm any cancellation; opening a link does not change your subscription. Each link expires shortly.\n\n${links.join("\n\n")}\n\nFor plan or payment changes, or if you cannot access the cancellation page, contact kevin@amohelix.com.`
       : "We could not find an active Nexus subscription for this email. If you need help with an invitation or billing, contact kevin@amohelix.com.";
     await sendTransactionalEmail(env, { to: email, subject: "Your AMO Helix billing recovery link", text: message }, fetcher);
     return json({ message: "If an eligible subscription is linked to this email, a billing link has been sent." }, 202);
