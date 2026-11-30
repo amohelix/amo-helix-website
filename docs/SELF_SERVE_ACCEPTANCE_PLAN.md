@@ -19,6 +19,7 @@ The Portal candidate's authenticated `GET /v1/manager/nexus-onboarding` response
   "version": 1,
   "organization_id": "org_<48 lowercase hex>",
   "plan": "core",
+  "technician_seat_limit": 2,
   "access_state": "active",
   "runtime_state": "active",
   "checks": {
@@ -33,7 +34,7 @@ The Portal candidate's authenticated `GET /v1/manager/nexus-onboarding` response
 }
 ```
 
-The seven `checks` are strict booleans. `plan` is `core|pro`; `access_state` is `active|suspended|expired`; `runtime_state` is `pending|active|needs_attention`. The current subscription supplies plan/access and the server enforces technician seats. The request requires verified manager membership and a signed tenant route; the strict parser rejects extra or malformed fields. Core Agent guidance uses `active_technician` and `field_app`; Pro additionally uses `customer_site`, `field_policy`, `published_template`, `first_dispatch`, and `synced_reviewed_stop`. The Portal panel computes completion from persisted checks; no independent onboarding completion receipt exists yet, and typed audited Agent write actions are not implemented/proven. This exact shape is from Portal source, not a hosted contract test.
+The seven `checks` are strict booleans. `plan` is `core|pro`; `technician_seat_limit` is an integer read from the current subscription at the same entitlement revision; `access_state` is `active|suspended|expired`; `runtime_state` is `pending|active|needs_attention`. The request requires verified manager membership and a signed tenant route; the strict parser rejects extra or malformed fields. Core Agent guidance uses `active_technician` and `field_app`; Pro additionally uses `customer_site`, `field_policy`, `published_template`, `first_dispatch`, and `synced_reviewed_stop`. The Core panel's `complete` state only reflects those two checks; it does not mean company onboarding is complete. The Portal panel computes completion from persisted checks; no independent onboarding completion receipt exists yet, and typed audited Agent write actions are not implemented/proven. This exact shape is from Portal source, not a hosted contract test.
 
 ## Core fresh-tenant run
 
@@ -43,8 +44,8 @@ The seven `checks` are strict booleans. `plan` is `core|pro`; `access_state` is 
 4. On `/started`, verify delivery-in-progress first, then `pending_activation` after Portal intake. Confirm an absent/invalid activation value stays in processing, and manager/provider acceptance alone never says workspace ready. Test `needs_attention` and confirm support guidance appears without the Work Portal link.
 5. Verify Portal creates exactly one tenant and WorkOS organization and sends one manager invitation. Accept it and sign in as that manager. The Portal status must stay pending until the matching checked tenant route and routed setup receipt make `tenant_activation_status=active`.
 6. Confirm the website shows the **Open Work Portal** link only after both manager identity is active and the signed tenant activation status is active. Its destination must be `https://work.amohelix.com/`.
-7. Sign in with the manager identity. Confirm authenticated `GET /v1/manager/nexus-onboarding` returns the matching `organization_id`, current subscription `plan=core`, `access_state=active`, `runtime_state=active`, and exactly seven boolean checks. Confirm Core guidance uses only `active_technician` and `field_app`; completion remains accurate after refresh. The current route has no separate onboarding-completion receipt.
-8. Complete the Core-specific Nexus Agent setup and verify the resulting tenant is Core with the purchased seat count.
+7. Sign in with the manager identity. Confirm authenticated `GET /v1/manager/nexus-onboarding` returns the matching `organization_id`, current subscription `plan=core`, matching `technician_seat_limit`, `access_state=active`, `runtime_state=active`, and exactly seven boolean checks. Confirm Core guidance uses only `active_technician` and `field_app`; completion remains accurate after refresh. The current route has no separate onboarding-completion receipt.
+8. Use typed audited Agent actions to configure company profile, service area/timezone, and organization knowledge. Confirm each write is tenant-scoped, persisted, and reflected after refresh. These actions are a current implementation blocker; do not accept the Core panel's two-check `complete` state as full company onboarding.
 9. Try Pro-only dispatch/assigned-work actions in the Core tenant. They must be denied without creating work or leaking other tenant data.
 
 ## Pro fresh-tenant run
@@ -52,7 +53,7 @@ The seven `checks` are strict booleans. `plan` is `core|pro`; `access_state` is 
 1. Repeat website signup with a different fresh company and identities, select Pro, and choose a known seat count (for example two). Complete Stripe Checkout.
 2. Verify Stripe trial, Pro Price, exact quantity, no onboarding fee, signed durable intake, duplicate replay, one tenant, one WorkOS organization, and one manager invitation as in Core.
 3. Keep `/started` pending until the Portal reports the Pro tenant’s verified runtime active. Accept the manager invitation, follow the website Work Portal link, and sign in; ensure the manager lands in the Pro tenant, not the Core tenant.
-4. Verify the authenticated onboarding response binds the correct tenant and current Pro subscription, with `plan=pro`, active access/runtime, all seven boolean checks, and the exact seat limit. Confirm Pro guidance additionally uses `customer_site`, `field_policy`, `published_template`, `first_dispatch`, and `synced_reviewed_stop`. Complete Pro company setup and invite a technician. Verify an extra invite is denied or requires an approved seat change and current Stripe snapshot.
+4. Verify the authenticated onboarding response binds the correct tenant and current Pro subscription, with `plan=pro`, matching `technician_seat_limit`, active access/runtime, and all seven boolean checks. Confirm Pro guidance additionally uses `customer_site`, `field_policy`, `published_template`, `first_dispatch`, and `synced_reviewed_stop`. Use typed audited Agent actions to configure company profile, service area/timezone, knowledge, and remaining Pro setup before inviting a technician. Verify an extra invite is denied or requires an approved seat change and current Stripe snapshot.
 5. Sign in as the invited technician. Confirm only work assigned to the Pro tenant is visible. As manager, create/configure a customer stop and dispatch it to that technician.
 6. Have the technician open the assigned stop, complete the required fields/evidence, and sync it. Verify one durable submitted result with tenant, work-order, technician, and evidence bindings.
 7. As the Pro manager, review the exact submitted stop and approve or reject it. Confirm the review is visible in the correct tenant and a repeated command does not duplicate the review.
@@ -61,7 +62,7 @@ The seven `checks` are strict booleans. `plan` is `core|pro`; `access_state` is 
 
 - [ ] From the Core manager and technician sessions, attempt to read the Pro tenant, work order, invitation, and evidence IDs; all must fail without disclosing records. Repeat in reverse from Pro.
 - [ ] For `GET /v1/manager/nexus-onboarding`, reject missing/invalid manager authentication, mismatched organization IDs, suspended/expired access, pending/needs-attention runtime, and seat overflow. Verify the plan-aware checks reflect saved state. Typed audited Nexus Agent actions remain a Portal implementation gap.
-- [ ] Change Pro seats and plan in Stripe test mode; verify the newest signed snapshot updates entitlement and seat limits. Test failed payment/recovery, trial cancellation, end-of-trial cancellation, and Billing Portal cancellation settings.
+- [ ] Change Pro seats and plan in Stripe test mode; verify the newest signed snapshot updates entitlement and seat limits. Test failed payment/recovery, trial cancellation, end-of-trial cancellation, subscription management, and Billing Portal cancellation settings.
 - [ ] Interrupt delivery before and after Portal commit; retry with the same message/body and verify exact replay. Test duplicate/out-of-order webhook events and confirm revisions are applied once and in order.
 - [ ] Suspend the tenant route. Verify the signed status returns `tenant_activation_status=needs_attention`; `/started` shows support-needed, a support reference, and no ready-workspace/Portal-continuation claim.
 - [ ] Fail the Portal status read and verify the website stays in processing. Restore it and verify state advances without exposing invitation tokens, WorkOS IDs, manager email, or signing secrets.
@@ -75,9 +76,9 @@ Pass requires both fresh tenants to complete signup, invitation, tenant activati
 ## Current blockers
 
 - Portal intake/status services and checked tenant-runtime routing remain candidate-only and undeployed.
-- The manager onboarding route and Portal panel are source-composed but not hosted or fresh-tenant proven. Its response is `{version:1, organization_id, plan, access_state, runtime_state, checks}`; no separate completion receipt exists, and typed audited Nexus Agent actions are still missing.
+- The manager onboarding route and Portal panel are source-composed but not hosted or fresh-tenant proven. Its response is `{version:1, organization_id, plan, technician_seat_limit, access_state, runtime_state, checks}`. Core panel `complete` covers only technician and field-app checks, not company profile, service area/timezone, or knowledge setup. No separate completion receipt exists, and typed audited Nexus Agent actions are still missing.
 - Portal technician seat enforcement (commit `09f4be37`) is source-only. Pro work workflow and cross-tenant isolation are not hosted/proven.
 - Stripe test account prices/webhooks and Cloudflare preview infrastructure have not been configured or exercised from this workspace. Live prices are unverified.
-- Customer terms/privacy and cancellation/payment-failure policies remain prelaunch drafts.
+- Company profile, service area/timezone, knowledge setup, subscription management, customer terms/privacy, and cancellation/payment-failure policies remain implementation or approval gates.
 
 Keep production `SELF_SERVE_SIGNUP_ENABLED=false` and the public CTA on “Request a pilot” until every hosted acceptance case passes and legal, billing, and operations gates are approved.
