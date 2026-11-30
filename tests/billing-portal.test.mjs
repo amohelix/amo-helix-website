@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { onRequestPost } from "../functions/api/billing/portal-session.js";
+import { onRequestPost as verifyRecoveryCode } from "../functions/api/billing/recovery/verify.js";
 import { createStripeBillingPortalSession } from "../functions/lib/stripe-billing.js";
 import { storeVerifiedCheckout } from "../functions/lib/self-serve-delivery.js";
+import { hmacHex } from "../functions/lib/service-auth.js";
 
 const secretHex = "ab".repeat(32);
 const nonce = "4511e24a-e99a-4c70-93f4-c7b309842711";
@@ -30,6 +32,7 @@ function database() {
   const db = {
     prepare(sql) { return { bind(...params) { return {
       first: async () => sqlite.prepare(sql).get(...params),
+      all: async () => ({ results: sqlite.prepare(sql).all(...params) }),
       run: async () => ({ meta: { changes: sqlite.prepare(sql).run(...params).changes } }),
     }; } }; },
     async batch(statements) {
@@ -64,9 +67,10 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
   const nowEpoch = 1_790_000_100;
   const body = { schema_version: 1, portal_reference_id: referenceId,
     stripe_customer_id: signup.stripe_customer_id, stripe_subscription_id: signup.stripe_subscription_id,
-    nonce, expires_at_epoch: nowEpoch + 90 };
+    cancellation_mode: "at_period_end", nonce, expires_at_epoch: nowEpoch + 90 };
   const env = { NEXUS_BILLING_HANDOFF_ENABLED: "true", SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
-    STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_NexusTest123",
+    STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID: "bpc_NexusEnd123",
+    STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID: "bpc_NexusNow123",
     STRIPE_PRICE_ID_NEXUS_PRO: signup.stripe_price_id,
     NEXUS_BILLING_HMAC_KEY_ID: "portal-billing-v1", NEXUS_BILLING_HMAC_SECRET_HEX: secretHex,
     NEXUS_WORK_PORTAL_RETURN_URL: "https://portal.example/account" };
@@ -77,13 +81,14 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
       price: { id: signup.stripe_price_id, livemode: false, currency: "usd",
         recurring: { interval: "month", interval_count: 1 } } }] } };
   const calls = [];
+  const configurations = [];
   const fetcher = async (url, init = {}) => {
     calls.push([String(url), init]);
     if (String(url).includes("/v1/subscriptions/")) return Response.json(current);
     assert.match(String(url), /\/v1\/billing_portal\/sessions$/);
     assert.equal(new URLSearchParams(init.body).get("customer"), signup.stripe_customer_id);
     assert.equal(new URLSearchParams(init.body).get("return_url"), env.NEXUS_WORK_PORTAL_RETURN_URL);
-    assert.equal(new URLSearchParams(init.body).get("configuration"), env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID);
+    configurations.push(new URLSearchParams(init.body).get("configuration"));
     return Response.json({ url: portalUrl });
   };
   const request = await signedRequest(body, nowEpoch);
@@ -91,17 +96,29 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
   assert.equal(first.status, 200);
   assert.equal((await first.json()).url, portalUrl);
   assert.equal(calls.length, 2);
+  assert.deepEqual(configurations, [env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID]);
   const replay = await onRequestPost({ request: await signedRequest(body, nowEpoch), env, fetcher, nowEpoch });
   assert.equal(replay.status, 409);
   assert.equal(calls.length, 3); // Stripe state is rechecked before nonce reservation.
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM billing_portal_nonces").get().total, 1);
+  const immediate = await onRequestPost({ request: await signedRequest({
+    ...body, cancellation_mode: "immediately", nonce: "4511e24a-e99a-4c70-93f4-c7b309842712",
+  }, nowEpoch), env, fetcher, nowEpoch });
+  assert.equal(immediate.status, 200);
+  assert.deepEqual(configurations, [env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
+    env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM billing_portal_nonces").get().total, 2);
+  const invalid = await onRequestPost({ request: await signedRequest({
+    ...body, cancellation_mode: "other", nonce: "4511e24a-e99a-4c70-93f4-c7b309842713",
+  }, nowEpoch), env, fetcher, nowEpoch });
+  assert.equal(invalid.status, 400);
 });
 
 test("manager billing handoff stays closed unless explicitly enabled", async () => {
   let fetchCalls = 0;
   const request = await signedRequest({ schema_version: 1, portal_reference_id: referenceId,
     stripe_customer_id: signup.stripe_customer_id, stripe_subscription_id: signup.stripe_subscription_id,
-    nonce, expires_at_epoch: 1_790_000_190 }, 1_790_000_100);
+    cancellation_mode: "at_period_end", nonce, expires_at_epoch: 1_790_000_190 }, 1_790_000_100);
   const response = await onRequestPost({ request, env: {}, nowEpoch: 1_790_000_100,
     fetcher: async () => { fetchCalls += 1; throw new Error("must remain closed"); } });
   assert.equal(response.status, 503);
@@ -110,23 +127,104 @@ test("manager billing handoff stays closed unless explicitly enabled", async () 
 
 test("Stripe portal session needs an explicit configuration and current URL shape", async () => {
   const valid = { STRIPE_SECRET_KEY: "sk_test_example",
-    STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_NexusTest123" };
+    STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID: "bpc_NexusEnd123",
+    STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID: "bpc_NexusNow123" };
   let calls = 0;
+  const configurations = [];
   const fetcher = async (_url, init) => {
     calls += 1;
-    assert.equal(new URLSearchParams(init.body).get("configuration"), valid.STRIPE_BILLING_PORTAL_CONFIGURATION_ID);
+    configurations.push(new URLSearchParams(init.body).get("configuration"));
     return Response.json({ url: portalUrl });
   };
   await assert.rejects(createStripeBillingPortalSession(
     { STRIPE_SECRET_KEY: valid.STRIPE_SECRET_KEY }, "cus_Billing123",
-    { returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test", fetcher },
+    { returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test",
+      cancellationMode: "at_period_end", fetcher },
   ), /billing_session_configuration_invalid/);
   assert.equal(calls, 0);
   assert.equal((await createStripeBillingPortalSession(valid, "cus_Billing123", {
-    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test", fetcher,
+    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test",
+    cancellationMode: "at_period_end", fetcher,
   })).url, portalUrl);
+  assert.equal((await createStripeBillingPortalSession(valid, "cus_Billing123", {
+    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-now",
+    cancellationMode: "immediately", fetcher,
+  })).url, portalUrl);
+  assert.deepEqual(configurations, [valid.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
+    valid.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]);
+  await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
+    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-invalid",
+    cancellationMode: "other", fetcher,
+  }), /billing_session_configuration_invalid/);
+  assert.equal(calls, 2);
   const hostile = async () => Response.json({ url: `${portalUrl}&redirect=https://evil.example` });
   await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
-    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-2", fetcher: hostile,
+    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-2",
+    cancellationMode: "at_period_end", fetcher: hostile,
   }), /billing_session_create_failed/);
+});
+
+test("verified-email recovery sends both cancellation paths once", async () => {
+  const { db, sqlite } = database();
+  const emailSecret = "cd".repeat(32);
+  const codeSecret = "ef".repeat(32);
+  const emailHmac = await hmacHex(emailSecret, signup.manager_email);
+  const stored = await storeVerifiedCheckout(db, event, signup, 1_000, emailHmac);
+  sqlite.prepare("UPDATE portal_deliveries SET state='delivered', reference_id=? WHERE message_id IN (?, (SELECT message_id FROM portal_deliveries WHERE parent_message_id=?))")
+    .run(referenceId, stored.messageId, stored.messageId);
+  const nowEpoch = 1_790_000_100;
+  const challengeId = "4511e24a-e99a-4c70-93f4-c7b309842714";
+  const code = "12345678";
+  const codeHmac = await hmacHex(codeSecret, `${challengeId}|${emailHmac}|${code}`);
+  sqlite.prepare(`INSERT INTO billing_recovery_challenges
+    (challenge_id, manager_email_hmac, code_hmac, created_at_ms, expires_at_ms, attempts, consumed_at_ms)
+    VALUES (?, ?, ?, ?, ?, 0, NULL)`).run(challengeId, emailHmac, codeHmac,
+      nowEpoch * 1000 - 1_000, nowEpoch * 1000 + 60_000);
+  const env = { SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
+    STRIPE_PRICE_ID_NEXUS_PRO: signup.stripe_price_id,
+    STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID: "bpc_NexusEnd123",
+    STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID: "bpc_NexusNow123",
+    SIGNUP_RECOVERY_EMAIL_HMAC_SECRET_HEX: emailSecret,
+    SIGNUP_RECOVERY_CODE_HMAC_SECRET_HEX: codeSecret,
+    SIGNUP_SITE_ORIGIN: "https://amohelix.com",
+    RESEND_API_KEY: "re_test", PILOT_REQUEST_FROM: "AMO Helix <noreply@amohelix.com>" };
+  const current = { id: signup.stripe_subscription_id, customer: signup.stripe_customer_id,
+    status: "trialing", trial_end: signup.trial_end_epoch, cancel_at_period_end: false,
+    cancel_at: null, pause_collection: null, items: { data: [{ quantity: signup.technician_count,
+      current_period_end: signup.current_period_end_epoch,
+      price: { id: signup.stripe_price_id, livemode: false, currency: "usd",
+        recurring: { interval: "month", interval_count: 1 } } }] } };
+  const sent = [];
+  const configurations = [];
+  const fetcher = async (url, init = {}) => {
+    if (String(url).includes("/v1/subscriptions/")) return Response.json(current);
+    if (String(url).endsWith("/v1/billing_portal/sessions")) {
+      const configuration = new URLSearchParams(init.body).get("configuration");
+      configurations.push(configuration);
+      return Response.json({ url: configuration === env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID
+        ? portalUrl : portalUrl.replace(/A/g, "B") });
+    }
+    if (String(url).endsWith("/emails")) {
+      sent.push(JSON.parse(init.body));
+      return Response.json({ id: "email_1" });
+    }
+    throw new Error("unexpected external call");
+  };
+  const request = () => new Request("https://amohelix.com/api/billing/recovery/verify", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ challenge_id: challengeId, code, email: signup.manager_email }),
+  });
+  const first = await verifyRecoveryCode({ request: request(), env, fetcher,
+    now: () => nowEpoch * 1000 });
+  assert.equal(first.status, 202, JSON.stringify({ response: await first.json(), configurations, sentCount: sent.length }));
+  assert.deepEqual(configurations, [env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
+    env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /Manage billing or cancel at period end:/);
+  assert.match(sent[0].text, /Review immediate cancellation:/);
+  assert.ok(sent[0].text.includes(portalUrl));
+  assert.ok(sent[0].text.includes(portalUrl.replace(/A/g, "B")));
+  assert.equal((await verifyRecoveryCode({ request: request(), env, fetcher,
+    now: () => nowEpoch * 1000 })).status, 400);
+  assert.equal(sent.length, 1);
 });

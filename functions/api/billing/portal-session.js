@@ -35,11 +35,12 @@ export async function onRequestPost({ request, env, fetcher = fetch, nowEpoch = 
   } catch { return json({ message: "Billing request could not be authenticated." }, 401); }
   let input;
   try { input = JSON.parse(raw); } catch { return json({ message: "Billing request could not be read." }, 400); }
-  const expected = ["schema_version", "portal_reference_id", "stripe_customer_id", "stripe_subscription_id", "nonce", "expires_at_epoch"];
+  const expected = ["schema_version", "portal_reference_id", "stripe_customer_id", "stripe_subscription_id", "cancellation_mode", "nonce", "expires_at_epoch"];
   if (!input || typeof input !== "object" || Array.isArray(input)
       || Object.keys(input).sort().join("|") !== expected.slice().sort().join("|")
       || input.schema_version !== 1 || !/^ref_[a-f0-9]{48}$/.test(input.portal_reference_id || "")
       || !STRIPE_ID.test(input.stripe_customer_id || "") || !STRIPE_ID.test(input.stripe_subscription_id || "")
+      || !["at_period_end", "immediately"].includes(input.cancellation_mode)
       || !UUID.test(input.nonce || "") || !Number.isSafeInteger(input.expires_at_epoch)
       || input.expires_at_epoch <= nowEpoch || input.expires_at_epoch > nowEpoch + 120) {
     return json({ message: "Billing request is invalid or expired." }, 400);
@@ -78,7 +79,8 @@ export async function onRequestPost({ request, env, fetcher = fetch, nowEpoch = 
       .bind(input.nonce, nonceBodyHash, nowEpoch * 1000, input.expires_at_epoch * 1000).run();
     if (reserved.meta?.changes !== 1) return json({ message: "This billing request has already been used." }, 409);
     const session = await createStripeBillingPortalSession(env, input.stripe_customer_id, {
-      returnUrl, idempotencyKey: `portal-${input.nonce}`, fetcher,
+      returnUrl, idempotencyKey: `portal-${input.nonce}`,
+      cancellationMode: input.cancellation_mode, fetcher,
     });
     return json({ schema_version: 1, url: session.url, expires_at_epoch: session.expires_at_epoch });
   } catch { return json({ message: "Billing is temporarily unavailable." }, 503); }

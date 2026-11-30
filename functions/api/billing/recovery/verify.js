@@ -75,13 +75,18 @@ export async function onRequestPost({ request, env, fetcher = fetch, now = Date.
     const returnUrl = siteReturnUrl(env);
     const links = [];
     for (const [index, customerId] of [...customerIds].entries()) {
-      const session = await createStripeBillingPortalSession(env, customerId, {
-        returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}`, fetcher,
+      const periodEnd = await createStripeBillingPortalSession(env, customerId, {
+        returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-end`,
+        cancellationMode: "at_period_end", fetcher,
       });
-      links.push(session.url);
+      const immediate = await createStripeBillingPortalSession(env, customerId, {
+        returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-now`,
+        cancellationMode: "immediately", fetcher,
+      });
+      links.push(`Manage billing or cancel at period end:\n${periodEnd.url}\n\nReview immediate cancellation:\n${immediate.url}`);
     }
     const message = links.length
-      ? `Use a secure Stripe link below to review billing or cancel a Nexus subscription. Each link expires shortly.\n\n${links.join("\n\n")}\n\nIf you cannot access the billing page, contact kevin@amohelix.com.`
+      ? `Use a secure Stripe link below to review billing or cancel a Nexus subscription. Stripe asks you to confirm any cancellation; opening a link does not change your subscription. Each link expires shortly.\n\n${links.join("\n\n")}\n\nIf you cannot access the billing page, contact kevin@amohelix.com.`
       : "We could not find an active Nexus subscription for this email. If you need help with an invitation or billing, contact kevin@amohelix.com.";
     await sendTransactionalEmail(env, { to: email, subject: "Your AMO Helix billing recovery link", text: message }, fetcher);
     return json({ message: "If an eligible subscription is linked to this email, a billing link has been sent." }, 202);
