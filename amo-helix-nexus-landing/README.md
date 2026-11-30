@@ -100,8 +100,9 @@ tenant work runtime is ready.
 with explicit copy that workspace activation is incomplete.
 
 The latest Portal routing/activation work is an isolated disabled candidate.
-It is not deployed, and no fresh tenant Work runtime or manager onboarding has
-been proven. Keep `tenant_activation_status` pending and do not enable signup.
+Company Cloud SQL Client IAM and `RestrictedTenantProvisioner` are source-only;
+there is no hosted activation job or fresh tenant Work runtime/manager onboarding
+proof. Keep `tenant_activation_status` pending and do not enable signup.
 The Portal onboarding GET returns a subscription-derived `technician_seat_limit`,
 nullable company profile, plan, access/runtime state, and saved checks. Its
 `checks_passed` state means the applicable access/work checks pass. For Core,
