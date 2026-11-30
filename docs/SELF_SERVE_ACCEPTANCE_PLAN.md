@@ -1,6 +1,11 @@
 # Nexus self-service hosted acceptance plan
 
-Status: **blocked pending Portal deployment and fresh-tenant proof**. The Portal staging API `/health` currently returns HTTP 500; its root cause is not established. This plan is for isolated Stripe test mode and fresh test tenants only. It is not evidence of a live customer journey.
+Status: **blocked pending Portal deployment and fresh-tenant proof**. The
+staging API HTTP 500 was traced to a deleted VPC and recovered on November 30;
+an unauthenticated `/v1/session` now returns the application's JSON 401.
+Self-service intake, status, activation, and per-company Work runtime remain
+undeployed. This plan is for isolated Stripe test mode and fresh test tenants
+only. It is not evidence of a live customer journey.
 
 ## Preconditions
 
@@ -80,7 +85,7 @@ Pass requires both fresh tenants to complete signup, invitation, tenant activati
 
 ## Current blockers
 
-- Portal staging API `/health` returns HTTP 500; the root cause is not established. Do not treat Portal local checks or a Cloudflare preview check as hosted signup/tenant-activation proof.
+- The staging edge 500 is recovered, but an application JSON 401 on `/v1/session` does not prove hosted signup or tenant activation. The self-service services and runtime are still absent.
 - Portal intake/status services and checked tenant-runtime routing remain candidate-only and undeployed.
 - Company Cloud SQL Client IAM and `RestrictedTenantProvisioner` (commits `611d3b3a`, `184c9953`) are source-only. No hosted activation job has run, so these pieces do not establish a created tenant database/runtime, route activation, or a successful invitation/login.
 - The manager onboarding route, Portal panel, organization-guidance action (`cc0b2513`), technician-invitation action (`e1d94a0d`), and bounded read-only setup guide (`7899c112`) are source-composed but not hosted or fresh-tenant proven. The guide answers setup/subscription navigation questions from the verified company snapshot, gates Pro controls for Core, and performs no writes; updates remain manager-confirmed. It is not a general AI manager assistant. The guidance action reuses the tenant-scoped audited knowledge command and reports complete only after the onboarding read verifies `organization_knowledge=true`. The invitation action uses the licensed, retry-safe manager invitation command; sending an invitation leaves `active_technician` pending until an onboarding check confirms an active technician. The response is `{version:1, organization_id, plan, technician_seat_limit, company_profile, access_state, runtime_state, checks}` with nine strict boolean checks. `setup_ready` is derived by the Portal UI, not returned by the API. Core company-profile save and both Agent steps are source-only; the full flow still needs hosted proof, including invitation acceptance. No separate completion receipt exists.

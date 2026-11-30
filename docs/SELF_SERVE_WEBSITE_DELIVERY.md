@@ -8,6 +8,14 @@ This SSD branch is a test candidate. The public signup CTA remains off. Nexus Te
 - The exact preview `https://f557c566.amo-helix-website.pages.dev` served `/` and `/start` as HTML 200. Its `/api/plans` returned JSON 503, `Online trial signup is not available yet.` An invalid checkout reference returned JSON 400 from `/api/signup-status`. These checks prove that the preview runs Pages Functions and keeps trial signup closed; they do not exercise Stripe Checkout, D1 delivery, or a Portal tenant.
 - `api-staging.amohelix.com/v1/session` still returned HTML 500. The company Google Cloud CLI identity required reauthentication, and the Cloudflare CLI was not authenticated in this workspace. No preview secrets, D1 binding, staging migration, or tenant activation were changed for this checkpoint.
 
+Later on November 30, Nexus Tech identified the deleted staging VPC from Cloud
+Run logs, restored the network and affected default revisions, and verified
+`api-staging.amohelix.com/v1/session` returned application JSON 401. This
+clears the earlier HTTP 500 gate only. The separate self-service intake/status
+services, tenant activation job, and fresh-company Work runtime are still not
+hosted; the website preview keeps signup closed. Cloudflare Wrangler is not
+authenticated in the current workspace.
+
 ## What is implemented
 
 - Stripe checkout and subscription reads use pinned Stripe API version `2025-03-31.basil`; the subscription period end comes from its single item.
