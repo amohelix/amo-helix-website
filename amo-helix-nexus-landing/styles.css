@@ -95,6 +95,7 @@ img { max-width: 100%; display: block; }
   filter: none;
 }
 
+[hidden] { display: none !important; }
 .site-nav { display: flex; align-items: center; gap: 30px; font-size: .92rem; color: #c4cedb; }
 .site-nav a { transition: color .2s; }
 .site-nav a:hover, .site-nav a:focus-visible { color: white; }

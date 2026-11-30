@@ -43,6 +43,8 @@ if (document.querySelector('[data-plan-price]')) {
       return response.json();
     })
     .then(result => {
+      const plans = result.plans || {};
+      if (plans.nexus_core?.mode !== 'live' || plans.nexus_pro?.mode !== 'live') return;
       for (const [plan, details] of Object.entries(result.plans || {})) {
         document.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element => {
           element.textContent = `${details.mode === 'sandbox' ? 'Sandbox: ' : ''}${new Intl.NumberFormat('en-US', {
@@ -51,6 +53,13 @@ if (document.querySelector('[data-plan-price]')) {
           element.setAttribute('aria-label', `${details.mode === 'sandbox' ? 'Sandbox' : 'Current'} price`);
         });
       }
+      document.querySelectorAll('[data-trial-cta]').forEach(link => {
+        link.setAttribute('href', link.dataset.trialHref);
+        link.textContent = link.dataset.trialLabel;
+      });
+      document.querySelectorAll('[data-trial-only]').forEach(element => {
+        element.hidden = false;
+      });
     })
     .catch(() => {
       document.querySelectorAll('[data-plan-price]').forEach(element => {
@@ -105,4 +114,5 @@ const observer = new IntersectionObserver(entries => {
 
 document.querySelectorAll('.reveal').forEach(element => observer.observe(element));
 
-document.querySelector('#year').textContent = new Date().getFullYear();
+const year = document.querySelector('#year');
+if (year) year.textContent = new Date().getFullYear();
