@@ -15,7 +15,7 @@ test("pending invitation copy does not claim the company workspace is ready", ()
   assert.match(html, /needs_attention:[^\n]*activation needs attention and is not complete/);
 });
 
-test("support-needed status keeps billing recovery available", async () => {
+test("support-needed status keeps billing recovery and manual recovery checks available", async () => {
   assert.match(html, /id="signup-help"[^>]*>[\s\S]*?href="\/billing-recovery\.html"/);
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script);
@@ -27,20 +27,33 @@ test("support-needed status keeps billing recovery available", async () => {
     "signup-help": help,
     "signup-support-reference": { textContent: "", hidden: true },
     "portal-link": { hidden: true },
-    "signup-recheck": { hidden: true, disabled: false, addEventListener() {} },
+    "signup-recheck": { hidden: true, disabled: false, addEventListener(_event, action) { this.click = action; } },
   };
+  let attempts = 0;
   vm.runInNewContext(script, {
     document: { getElementById: id => elements[id] },
     location: { search: "?session_id=cs_test_12345678" },
     URLSearchParams,
-    fetch: async () => ({ ok: true, json: async () => ({ status: "needs_attention", support_reference: "SUP-123" }) }),
+    fetch: async () => {
+      attempts += 1;
+      return { ok: true, json: async () => attempts === 1
+        ? { status: "needs_attention", support_reference: "SUP-123" }
+        : { status: "manager_active" } };
+    },
     setTimeout() {},
+    clearTimeout() {},
   });
   await new Promise(resolve => setImmediate(resolve));
   assert.match(help.innerHTML, /billing-recovery\.html/);
   assert.equal(elements["signup-support-reference"].hidden, false);
   assert.match(elements["signup-support-reference"].textContent, /SUP-123/);
   assert.equal(elements["portal-link"].hidden, true);
+  assert.equal(elements["signup-recheck"].hidden, false);
+  elements["signup-recheck"].click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2);
+  assert.equal(elements["signup-support-reference"].hidden, true);
+  assert.equal(elements["portal-link"].hidden, false);
   assert.equal(elements["signup-recheck"].hidden, true);
 });
 

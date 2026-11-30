@@ -43,6 +43,7 @@
         checking = true;
         recheck.disabled = true;
         let terminal = false;
+        let waitingForSupport = false;
         try {
           const response = await fetch(`/api/signup-status?session_id=${encodeURIComponent(session)}`, { cache: "no-store" });
           if (!response.ok) throw new Error("status unavailable");
@@ -54,16 +55,17 @@
                 data.status === "needs_attention" ? "Support is needed" : "Trial signup status";
           status.textContent = messages[data.status];
           portalLink.hidden = data.status !== "manager_active";
-          if (data.status === "needs_attention" && data.support_reference) {
+          supportReference.hidden = data.status !== "needs_attention" || !data.support_reference;
+          if (!supportReference.hidden) {
             supportReference.textContent = `Contact AMO Helix support and mention reference ${data.support_reference}.`;
-            supportReference.hidden = false;
           }
-          terminal = ["manager_active", "needs_attention"].includes(data.status);
+          terminal = data.status === "manager_active";
+          waitingForSupport = data.status === "needs_attention";
         } catch { status.textContent = "We can’t check setup right now. Your checkout status has not changed on this page. Please check again shortly."; }
         checking = false;
         recheck.disabled = false;
         recheck.hidden = terminal;
-        if (terminal) return;
+        if (terminal || waitingForSupport) return;
         polls += 1;
         if (polls < 30) timer = setTimeout(check, 10_000);
       }
