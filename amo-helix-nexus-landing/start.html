@@ -47,7 +47,7 @@
           <label class="signup-field"><span>Company name</span><input name="company_name" type="text" maxlength="200" autocomplete="organization" required></label>
           <label class="signup-field"><span>Manager name</span><input name="manager_name" type="text" maxlength="100" autocomplete="name" required></label>
           <label class="signup-field"><span>Manager work email</span><input name="manager_email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" required></label>
-          <label class="signup-consent"><input name="terms_accepted" type="checkbox" required><span>I’m authorized to start this subscription and have reviewed the <a href="/subscription-terms.html">subscription terms</a>. Stripe will show the 30-day trial, monthly amount, and payment method before I complete checkout.</span></label>
+          <label class="signup-consent"><input name="terms_accepted" type="checkbox" required><span>I’m authorized to start this subscription and have reviewed the <a href="/subscription-terms.html">subscription terms</a> <small id="signup-terms-version"></small>. Stripe will show the 30-day trial, monthly amount, and payment method before I complete checkout.</span></label>
           <button class="button button-primary signup-submit" type="submit">Continue to secure checkout</button>
           <p id="signup-status" class="signup-status" role="status" aria-live="polite"></p>
           <p class="signup-privacy">Your details are used to set up the workspace and send the manager invitation. Read the <a href="/signup-privacy.html">customer privacy notice</a>.</p>
@@ -63,6 +63,8 @@
     const total=document.querySelector('#monthly-total');
     const seats=document.querySelector('#technicians');
     let prices=null;
+    let termsVersion=null;
+    const termsLabel=document.querySelector('#signup-terms-version');
     const submitButton=form.querySelector('button[type="submit"]');
     submitButton.disabled=true;
     const params=new URLSearchParams(location.search);
@@ -90,13 +92,16 @@
     fetch('/api/plans',{credentials:'same-origin',cache:'no-store'})
       .then(async response=>{if(!response.ok)throw new Error('Pricing is temporarily unavailable. Please contact AMO Helix.');return response.json()})
       .then(result=>{
+        if(typeof result.terms_version!=='string'||!/^[A-Za-z0-9._-]{1,80}$/.test(result.terms_version))throw new Error('Subscription terms are unavailable. Please try again later.');
+        termsVersion=result.terms_version;
+        termsLabel.textContent=`(version ${termsVersion})`;
         prices=result.plans||{};
         for(const [plan,price] of Object.entries(prices)){
           form.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element=>{
             element.textContent=`${price.mode==='sandbox'?'Sandbox price: ':''}${money(price.unit_amount,price.currency)} per technician / month`;
           });
         }
-        if(prices.nexus_core&&prices.nexus_pro)submitButton.disabled=false;
+        if(prices.nexus_core&&prices.nexus_pro&&termsVersion)submitButton.disabled=false;
         if(Object.values(prices).some(price=>price.mode==='sandbox')){
           availability.textContent='Sandbox preview. Live customer signup is not open.';
         }else{
@@ -118,7 +123,8 @@
       payload.plan=plan;
       payload.technicians=Number(payload.technicians);
       payload.terms_accepted=payload.terms_accepted==='on';
-      const attemptIdentity=JSON.stringify([payload.plan,payload.technicians,payload.company_name.trim(),payload.manager_name.trim(),payload.manager_email.trim().toLowerCase()]);
+      payload.terms_version=termsVersion;
+      const attemptIdentity=JSON.stringify([payload.plan,payload.technicians,payload.company_name.trim(),payload.manager_name.trim(),payload.manager_email.trim().toLowerCase(),termsVersion]);
       let savedAttempt=null;
       try{savedAttempt=JSON.parse(sessionStorage.getItem('nexus-signup-attempt')||'null');}catch{try{sessionStorage.removeItem('nexus-signup-attempt');}catch{}}
       payload.signup_attempt_id=savedAttempt?.identity===attemptIdentity?savedAttempt.id:crypto.randomUUID();

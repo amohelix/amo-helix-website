@@ -74,6 +74,9 @@ export async function onRequestPost({ request, env }) {
   if (typeof termsVersion !== "string" || !TERMS_VERSION.test(termsVersion)) {
     return json({ message: "Customer subscription terms are not configured yet." }, 503);
   }
+  if (input.terms_version !== termsVersion) {
+    return json({ message: "Subscription terms changed. Refresh this page and review them before continuing." }, 409);
+  }
 
   const stripeSecret = env.STRIPE_SECRET_KEY;
   const priceId = env[PLANS[plan]];

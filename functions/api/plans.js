@@ -3,6 +3,7 @@ const PLANS = Object.freeze({
   nexus_pro: "STRIPE_PRICE_ID_NEXUS_PRO",
 });
 const PRICE_ID = /^price_[A-Za-z0-9]+$/;
+const TERMS_VERSION = /^[A-Za-z0-9._-]{1,80}$/;
 const STRIPE_API_VERSION = "2025-03-31.basil";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -45,7 +46,9 @@ export async function onRequestGet({ env }) {
   if (liveKey && env.SIGNUP_SITE_ORIGIN !== "https://amohelix.com") {
     return json({ message: "Live pricing is available only on the public website." }, 503);
   }
-  if ((!liveKey && !testKey) || !env[PLANS.nexus_core] || !env[PLANS.nexus_pro]) {
+  if ((!liveKey && !testKey) || !env[PLANS.nexus_core] || !env[PLANS.nexus_pro]
+      || typeof env.SIGNUP_TERMS_VERSION !== "string"
+      || !TERMS_VERSION.test(env.SIGNUP_TERMS_VERSION)) {
     return json({ message: "Current plan pricing is unavailable." }, 503);
   }
 
@@ -67,7 +70,7 @@ export async function onRequestGet({ env }) {
         mode: price.livemode ? "live" : "sandbox",
       }];
     }));
-    return json({ plans: Object.fromEntries(records) });
+    return json({ plans: Object.fromEntries(records), terms_version: env.SIGNUP_TERMS_VERSION });
   } catch {
     return json({ message: "Current plan pricing is unavailable." }, 503);
   }

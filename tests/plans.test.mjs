@@ -16,7 +16,7 @@ test("plan prices remain hidden while the public trial is closed", async () => {
 test("enabled sandbox prices are read from Stripe and labeled sandbox", async () => {
   const original = globalThis.fetch;
   const env = { SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: "https://preview.amohelix.example", STRIPE_SECRET_KEY: "sk_test_example",
-    STRIPE_PRICE_ID_NEXUS_CORE: "price_Core123", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123" };
+    STRIPE_PRICE_ID_NEXUS_CORE: "price_Core123", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123", SIGNUP_TERMS_VERSION: "terms-v1" };
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), version: init.headers["stripe-version"] });
@@ -30,6 +30,7 @@ test("enabled sandbox prices are read from Stripe and labeled sandbox", async ()
     const body = await response.json();
     assert.equal(body.plans.nexus_core.mode, "sandbox");
     assert.equal(body.plans.nexus_core.unit_amount, 2900);
+    assert.equal(body.terms_version, "terms-v1");
     assert.equal(calls.length, 2);
     assert.ok(calls.every(call => call.version === "2025-03-31.basil"));
   } finally { globalThis.fetch = original; }
@@ -79,6 +80,7 @@ test("public origin can expose verified live prices", async () => {
       SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: "https://amohelix.com",
       STRIPE_SECRET_KEY: "sk_live_example",
       STRIPE_PRICE_ID_NEXUS_CORE: "price_Core123", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123",
+      SIGNUP_TERMS_VERSION: "terms-v1",
     } });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).plans.nexus_core.mode, "live");
