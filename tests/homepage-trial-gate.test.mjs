@@ -5,6 +5,7 @@ import vm from "node:vm";
 
 const html = readFileSync(new URL("../amo-helix-nexus-landing/index.html", import.meta.url), "utf8");
 const script = readFileSync(new URL("../amo-helix-nexus-landing/script.js", import.meta.url), "utf8");
+const redirects = readFileSync(new URL("../amo-helix-nexus-landing/_redirects", import.meta.url), "utf8");
 
 function renderWithPlans(response) {
   const links = Array.from({ length: 3 }, () => ({
@@ -40,6 +41,10 @@ test("homepage defaults to pilot request with trial pricing hidden", () => {
   assert.match(html, /href="\/founding-pilot\/"[^>]*data-trial-cta[^>]*>Request a pilot<\/a>/);
   assert.match(html, /id="plans" data-trial-only hidden/);
   assert.match(html, /class="section self-service-section" data-trial-only hidden/);
+  assert.match(html, /id="pilot"/);
+  assert.match(html, /id="pilot-form" action="\/api\/pilot-request"/);
+  assert.match(redirects, /^\/founding-pilot\/ \/#pilot 301$/m);
+  assert.doesNotMatch(redirects, /^\/(start|started)(?:\/)?\s/m);
 });
 
 test("unavailable or sandbox pricing cannot publish the trial call to action", async () => {

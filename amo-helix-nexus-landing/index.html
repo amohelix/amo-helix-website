@@ -346,6 +346,26 @@
         <a class="button button-primary" href="/start">Start free trial</a>
       </div>
     </section>
+
+    <section class="section pilot-section" id="pilot">
+      <div class="shell pilot-card reveal">
+        <div>
+          <p class="eyebrow"><span></span> PILOT WITH AMO HELIX</p>
+          <h2>Put Nexus into a real workflow.</h2>
+          <p>Start with one team, one operational problem, and measurable outcomes. We’ll configure the workflow, evidence, review process, and success criteria around the pilot.</p>
+        </div>
+        <form class="pilot-form" id="pilot-form" action="/api/pilot-request" method="post">
+          <label><span>Name</span><input type="text" name="name" placeholder="Your name" autocomplete="name" required /></label>
+          <label><span>Work email</span><input type="email" name="email" placeholder="you@company.com" autocomplete="email" required /></label>
+          <label><span>Company</span><input type="text" name="company" placeholder="Company name" autocomplete="organization" required /></label>
+          <label><span>Role</span><input type="text" name="role" placeholder="Operations, service, IT, leadership" autocomplete="organization-title" /></label>
+          <label class="full-field"><span>What workflow should Nexus improve?</span><textarea name="workflow" rows="3" placeholder="Service visits, delivery exceptions, patient rounds, equipment handoffs…" required></textarea></label>
+          <label class="bot-field" aria-hidden="true"><span>Website</span><input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+          <button class="button button-primary full-field" type="submit">Request a pilot conversation</button>
+          <p class="form-status full-field" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
