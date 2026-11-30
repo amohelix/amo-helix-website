@@ -27,6 +27,7 @@ test("support-needed status keeps billing recovery available", async () => {
     "signup-help": help,
     "signup-support-reference": { textContent: "", hidden: true },
     "portal-link": { hidden: true },
+    "signup-recheck": { hidden: true, disabled: false, addEventListener() {} },
   };
   vm.runInNewContext(script, {
     document: { getElementById: id => elements[id] },
@@ -40,4 +41,41 @@ test("support-needed status keeps billing recovery available", async () => {
   assert.equal(elements["signup-support-reference"].hidden, false);
   assert.match(elements["signup-support-reference"].textContent, /SUP-123/);
   assert.equal(elements["portal-link"].hidden, true);
+  assert.equal(elements["signup-recheck"].hidden, true);
+});
+
+test("a manager can recheck after a temporary status failure", async () => {
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script);
+  const recheck = { hidden: true, disabled: false, addEventListener(_event, action) { this.click = action; } };
+  const elements = {
+    "signup-heading": { textContent: "" },
+    "signup-status": { textContent: "" },
+    "signup-support-reference": { textContent: "", hidden: true },
+    "portal-link": { hidden: true },
+    "signup-recheck": recheck,
+  };
+  let attempts = 0;
+  let cleared = false;
+  vm.runInNewContext(script, {
+    document: { getElementById: id => elements[id] },
+    location: { search: "?session_id=cs_test_12345678" },
+    URLSearchParams,
+    fetch: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("temporary status outage");
+      return { ok: true, json: async () => ({ status: "manager_active" }) };
+    },
+    setTimeout() { return 1; },
+    clearTimeout() { cleared = true; },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(recheck.hidden, false);
+  assert.match(elements["signup-status"].textContent, /can’t check setup right now/);
+  recheck.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2);
+  assert.equal(cleared, true);
+  assert.equal(elements["portal-link"].hidden, false);
+  assert.equal(recheck.hidden, true);
 });
