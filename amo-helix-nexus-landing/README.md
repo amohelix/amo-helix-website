@@ -72,6 +72,7 @@ Configure these Cloudflare Pages secrets/variables separately for test and live 
 - `SIGNUP_TERMS_VERSION`: version string for the reviewed terms presented and accepted during signup.
 - `SELF_SERVE_SIGNUP_ENABLED`: explicit feature flag; keep `false` until acceptance gates pass.
 - `NEXUS_SELF_SERVE_DELIVERY_URL`: exact HTTPS Portal/API `/v1/platform/self-serve/events` endpoint.
+- `NEXUS_SELF_SERVE_STATUS_URL`: separate HTTPS service prefix ending in `/v1/platform/self-serve/signups`; status lookup does not derive its host from the intake URL.
 - `NEXUS_SELF_SERVE_HMAC_KEY_ID`: delivery key ID agreed with Nexus Tech.
 - `NEXUS_SELF_SERVE_HMAC_SECRET_HEX`: at least 32 bytes of key material, lowercase hex.
 - `SIGNUP_DB`: D1 binding shared with the scheduled delivery Worker.

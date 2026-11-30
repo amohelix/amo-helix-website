@@ -1,13 +1,26 @@
-import { deliveryConfig, signedHeaders } from "../lib/self-serve-delivery.js";
+import { signedHeaders } from "../lib/self-serve-delivery.js";
 
 const SESSION = /^cs_(?:test_|live_)?[A-Za-z0-9]{8,200}$/;
 const REFERENCE = /^ref_[a-f0-9]{48}$/;
 const PORTAL_STATUS = new Set(["accepted", "organization_pending", "invitation_pending",
   "invitation_sent", "manager_active", "needs_attention"]);
+const STATUS_PATH = "/v1/platform/self-serve/signups";
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" },
 });
+
+function statusServiceConfig(env) {
+  const url = new URL(env.NEXUS_SELF_SERVE_STATUS_URL);
+  const keyId = env.NEXUS_SELF_SERVE_HMAC_KEY_ID;
+  const secretHex = env.NEXUS_SELF_SERVE_HMAC_SECRET_HEX;
+  if (url.protocol !== "https:" || url.pathname !== STATUS_PATH || url.search || url.hash
+      || url.username || url.password || typeof keyId !== "string" || !/^[A-Za-z0-9_.-]{1,64}$/.test(keyId)
+      || typeof secretHex !== "string" || !/^[a-f0-9]{64,}$/.test(secretHex) || secretHex.length % 2) {
+    throw new Error("invalid status service configuration");
+  }
+  return { url: url.toString(), keyId, secretHex };
+}
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
@@ -39,10 +52,9 @@ export async function onRequestGet({ request, env }) {
     return json({ status: "processing" });
   }
   try {
-    const config = deliveryConfig(env);
+    const config = statusServiceConfig(env);
     const path = `/v1/platform/self-serve/signups/${row.reference_id}`;
-    const portalUrl = new URL(config.url);
-    portalUrl.pathname = path;
+    const portalUrl = new URL(`${config.url}/${row.reference_id}`);
     const response = await fetch(portalUrl, {
       headers: await signedHeaders("", null, config, Math.floor(Date.now() / 1000), "GET", path),
       redirect: "error", signal: AbortSignal.timeout(8_000),
@@ -55,8 +67,8 @@ export async function onRequestGet({ request, env }) {
         || !["nexus_core", "nexus_pro"].includes(status.plan)
         || !Number.isSafeInteger(status.trial_end_epoch)) throw new Error("invalid_status");
     const tenantActivation = status.tenant_activation_status;
-    if (!["pending", "active"].includes(tenantActivation)) throw new Error("invalid_activation_status");
-    const customerStatus = status.status === "needs_attention" ? "needs_attention"
+    if (!["pending", "active", "needs_attention"].includes(tenantActivation)) throw new Error("invalid_activation_status");
+    const customerStatus = status.status === "needs_attention" || tenantActivation === "needs_attention" ? "needs_attention"
       : status.status === "invitation_sent" ? "invitation_sent"
         : status.status === "manager_active" && tenantActivation === "active" ? "manager_active"
           : "pending_activation";

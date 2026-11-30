@@ -8,6 +8,7 @@ const request = new Request(`https://amohelix.example/api/signup-status?session_
 const env = row => ({
   STRIPE_SECRET_KEY: "sk_test_example",
   NEXUS_SELF_SERVE_DELIVERY_URL: "https://portal.example/v1/platform/self-serve/events",
+  NEXUS_SELF_SERVE_STATUS_URL: "https://status.example/v1/platform/self-serve/signups",
   NEXUS_SELF_SERVE_HMAC_KEY_ID: "test-key",
   NEXUS_SELF_SERVE_HMAC_SECRET_HEX: "ab".repeat(32),
   SIGNUP_DB: { prepare: () => ({ bind: () => ({ first: async () => row }) }) },
@@ -29,6 +30,8 @@ test("status relays only the portal's coarse verified state", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     if (String(url).includes("api.stripe.com")) return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+    assert.equal(new URL(String(url)).origin, "https://status.example");
+    assert.equal(new URL(String(url)).pathname, `/v1/platform/self-serve/signups/${reference}`);
     assert.equal(init.headers["idempotency-key"], undefined);
     assert.match(init.headers["x-nexus-signature"], /^v1=[a-f0-9]{64}$/);
     return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
@@ -97,6 +100,21 @@ test("unknown tenant activation values remain in processing", async () => {
   try {
     const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
     assert.deepEqual(await response.json(), { status: "processing" });
+  } finally { globalThis.fetch = original; }
+});
+
+test("tenant activation needs_attention is surfaced as support-needed without workspace-ready copy", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).includes("api.stripe.com")) return Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+    return Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "manager_active", tenant_activation_status: "needs_attention", plan: "nexus_pro",
+      trial_end_epoch: 1792592000 });
+  };
+  try {
+    const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
+    assert.deepEqual(await response.json(), { status: "needs_attention", support_reference: "SUP-123",
+      plan: "nexus_pro", trial_end_epoch: 1792592000 });
   } finally { globalThis.fetch = original; }
 });
 
