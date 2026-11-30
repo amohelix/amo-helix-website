@@ -22,6 +22,9 @@ const clean = (value, max) => typeof value === "string"
   : "";
 
 export async function onRequestPost({ request, env }) {
+  if (env.SELF_SERVE_SIGNUP_ENABLED !== "true") {
+    return json({ message: "Online trial signup is not available yet." }, 503);
+  }
   let siteOrigin;
   try {
     const configuredOrigin = new URL(env.SIGNUP_SITE_ORIGIN || DEFAULT_SITE_ORIGIN);

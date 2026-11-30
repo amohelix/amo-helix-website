@@ -1,4 +1,5 @@
 import { deliverOne, drainDue, storeSubscriptionSnapshot, storeVerifiedCheckout } from "../lib/self-serve-delivery.js";
+import { hmacHex } from "../lib/service-auth.js";
 
 const PLANS = Object.freeze({
   nexus_core: "STRIPE_PRICE_ID_NEXUS_CORE",
@@ -47,10 +48,10 @@ async function verifiedEvent(request, secret) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-async function stripeSubscription(env, subscriptionId) {
+export async function stripeSubscription(env, subscriptionId, fetcher = fetch) {
   const url = new URL(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
   url.searchParams.append("expand[]", "items.data.price");
-  const response = await fetch(url, {
+  const response = await fetcher(url, {
     headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION },
     redirect: "error",
     signal: AbortSignal.timeout(12_000),
@@ -244,8 +245,11 @@ export async function onRequestPost({ request, env, waitUntil }) {
     return json({ message: "Stripe mode did not match the delivery environment." }, 503);
   }
   let stored;
+  let managerEmailHmac;
+  try { managerEmailHmac = await hmacHex(env.SIGNUP_RECOVERY_EMAIL_HMAC_SECRET_HEX, signup.manager_email); }
+  catch { return json({ message: "Verified checkout recovery is not configured." }, 503); }
   try {
-    stored = await storeVerifiedCheckout(env.SIGNUP_DB, event, signup);
+    stored = await storeVerifiedCheckout(env.SIGNUP_DB, event, signup, Date.now(), managerEmailHmac);
   } catch {
     return json({ message: "Verified checkout could not be durably saved. Stripe will retry." }, 503);
   }

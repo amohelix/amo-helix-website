@@ -59,7 +59,7 @@ export async function existingCheckout(db, eventId, eventHash) {
   return row.message_id;
 }
 
-export async function storeVerifiedCheckout(db, event, signup, nowMs = Date.now()) {
+export async function storeVerifiedCheckout(db, event, signup, nowMs = Date.now(), managerEmailHmac = null) {
   if (!db || typeof db.batch !== "function") throw new Error("signup database unavailable");
   const eventHash = await sha256(JSON.stringify(event));
   const existing = await existingCheckout(db, event.id, eventHash);
@@ -92,15 +92,15 @@ export async function storeVerifiedCheckout(db, event, signup, nowMs = Date.now(
   const insert = `INSERT OR IGNORE INTO portal_deliveries
     (message_id, kind, stripe_event_id, event_hash, checkout_session_id,
      subscription_id, parent_message_id, message_json, state, attempts,
-     next_attempt_ms, created_at_ms, source_revision)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`;
+     next_attempt_ms, created_at_ms, source_revision, manager_email_hmac)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)`;
   await db.batch([
     db.prepare(insert).bind(signupId, checkout.kind, event.id, eventHash,
       signup.stripe_checkout_session_id, signup.stripe_subscription_id, null,
-      JSON.stringify(checkout), nowMs, nowMs, null),
+      JSON.stringify(checkout), nowMs, nowMs, null, managerEmailHmac),
     db.prepare(insert).bind(snapshotId, snapshot.kind, event.id, eventHash,
       null, signup.stripe_subscription_id, signupId,
-      JSON.stringify(snapshot), nowMs, nowMs, 1),
+      JSON.stringify(snapshot), nowMs, nowMs, 1, null),
     db.prepare(`INSERT OR IGNORE INTO subscription_delivery_state
       (subscription_id, latest_revision, latest_snapshot_json, updated_at_ms)
       VALUES (?, 1, ?, ?)`).bind(signup.stripe_subscription_id,

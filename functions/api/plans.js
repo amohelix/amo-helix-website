@@ -3,6 +3,7 @@ const PLANS = Object.freeze({
   nexus_pro: "STRIPE_PRICE_ID_NEXUS_PRO",
 });
 const PRICE_ID = /^price_[A-Za-z0-9]+$/;
+const STRIPE_API_VERSION = "2025-03-31.basil";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -15,7 +16,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 
 async function getPrice(env, priceId) {
   const response = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, {
-    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION },
     redirect: "error",
     signal: AbortSignal.timeout(8_000),
   });
@@ -24,6 +25,9 @@ async function getPrice(env, priceId) {
 }
 
 export async function onRequestGet({ env }) {
+  if (env.SELF_SERVE_SIGNUP_ENABLED !== "true") {
+    return json({ message: "Online trial signup is not available yet." }, 503);
+  }
   const stripeSecret = env.STRIPE_SECRET_KEY;
   const liveKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_live_");
   const testKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_test_");

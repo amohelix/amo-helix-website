@@ -2,9 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { onRequestPost } from "../functions/api/start-trial.js";
 
+test("trial checkout stays closed unless signup is explicitly enabled", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error("fetch should not run"); };
+  try {
+    const request = new Request("https://amohelix.example/api/start-trial", { method: "POST" });
+    const response = await onRequestPost({ request, env: { STRIPE_SECRET_KEY: "sk_test_example" } });
+    assert.equal(response.status, 503);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = original; }
+});
+
 test("trial checkout explicitly collects a payment method and adds no onboarding fee", async () => {
   const original = globalThis.fetch;
-  const env = { SIGNUP_SITE_ORIGIN: "https://amohelix.example", STRIPE_SECRET_KEY: "sk_test_example",
+  const env = { SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: "https://amohelix.example", STRIPE_SECRET_KEY: "sk_test_example",
     STRIPE_PRICE_ID_NEXUS_CORE: "price_Test123", SIGNUP_TERMS_VERSION: "terms-v1" };
   let checkoutParams;
   globalThis.fetch = async (_url, init) => {

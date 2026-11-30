@@ -5,7 +5,7 @@ main = "index.js"
 compatibility_date = "2026-11-29"
 
 [triggers]
-crons = ["*/1 * * * *"]
+crons = ["*/1 * * * *", "*/15 * * * *"]
 
 [[d1_databases]]
 binding = "SIGNUP_DB"

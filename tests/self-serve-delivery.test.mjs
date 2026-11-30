@@ -4,11 +4,13 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { deliverOne, drainDue, storeSubscriptionSnapshot, storeVerifiedCheckout } from "../functions/lib/self-serve-delivery.js";
 import { onRequestPost } from "../functions/api/stripe-webhook.js";
+import { reconcileSubscriptions } from "../functions/lib/subscription-reconciliation.js";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync(new URL("../migrations/0001_self_serve_delivery.sql", import.meta.url), "utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0002_subscription_revisions.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../migrations/0003_billing_operations.sql", import.meta.url), "utf8"));
   const db = {
     prepare(sql) {
       return {
@@ -137,7 +139,8 @@ async function signedRequest(value, secret) {
 test("signed subscription webhook reads current Stripe state and persists change", async () => {
   const { db, sqlite } = database();
   const env = { SIGNUP_DB: db, STRIPE_WEBHOOK_SECRET: "whsec_test",
-    STRIPE_SECRET_KEY: "sk_test_example", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123" };
+    STRIPE_SECRET_KEY: "sk_test_example", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123",
+    SIGNUP_RECOVERY_EMAIL_HMAC_SECRET_HEX: "cd".repeat(32) };
   const eventBeforeCheckout = { id: "evt_Before123", type: "customer.subscription.created",
     livemode: false, data: { object: { id: "sub_Test123" } } };
   assert.equal((await onRequestPost({ request: await signedRequest(eventBeforeCheckout, env.STRIPE_WEBHOOK_SECRET), env })).status, 200);
@@ -164,4 +167,30 @@ test("signed subscription webhook reads current Stripe state and persists change
     assert.equal((await onRequestPost({ request: await signedRequest(changed, env.STRIPE_WEBHOOK_SECRET), env })).status, 200);
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM portal_deliveries WHERE source_revision=2").get().count, 1);
   } finally { globalThis.fetch = original; }
+});
+
+test("periodic reconciliation detects a missed Stripe update and schedules the next check", async () => {
+  const { db, sqlite } = database();
+  await storeVerifiedCheckout(db, event, signup, 1000);
+  const env = { SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
+    STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123",
+    NEXUS_SELF_SERVE_DELIVERY_URL: "https://portal.example/v1/platform/self-serve/events",
+    NEXUS_SELF_SERVE_HMAC_KEY_ID: "test-key", NEXUS_SELF_SERVE_HMAC_SECRET_HEX: "ab".repeat(32) };
+  const current = { id: "sub_Test123", customer: "cus_Test123", status: "active",
+    trial_end: null, cancel_at_period_end: false, cancel_at: null, pause_collection: null,
+    items: { data: [{ quantity: 4, current_period_end: 1795184000,
+      price: { id: "price_Pro123", livemode: false, currency: "usd",
+        recurring: { interval: "month", interval_count: 1 } } }] } };
+  const results = await reconcileSubscriptions(env, {
+    now: () => 20_000,
+    stripeFetch: async url => {
+      assert.match(String(url), /api\.stripe\.com\/v1\/subscriptions\/sub_Test123/);
+      return Response.json(current);
+    },
+    deliveryFetch: async () => { throw new Error("portal endpoint is not available in this test"); },
+  });
+  assert.deepEqual(results.map(row => row.state), ["snapshot_saved"]);
+  assert.equal(sqlite.prepare("SELECT latest_revision FROM subscription_delivery_state").get().latest_revision, 2);
+  assert.equal(JSON.parse(sqlite.prepare("SELECT latest_snapshot_json FROM subscription_delivery_state").get().latest_snapshot_json).technician_count, 4);
+  assert.equal(sqlite.prepare("SELECT next_reconcile_at_ms FROM subscription_delivery_state").get().next_reconcile_at_ms, 920_000);
 });

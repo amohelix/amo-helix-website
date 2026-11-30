@@ -11,7 +11,7 @@ A responsive, dependency-free landing page for **Nexus by AMO Helix**.
 - Human-review and governance positioning
 - Self-service Nexus Core and Pro trial entry
 - Stripe-backed Core/Pro price display, technician-seat calculation, and Checkout session creation
-- Stripe webhook handoff for verified trial subscriptions and Work Portal invitations
+- Durable Stripe subscription handoff, reconciliation, operator recovery, and customer billing recovery
 - Mobile navigation
 - Accessibility basics and reduced-motion support
 - Public TestFlight synthetic-staging pilot privacy notice at `/privacy`
@@ -39,13 +39,28 @@ do not publish the trial CTA until the launch gates below are met.
 
 ## Self-service trial and Work Portal handoff
 
-The public signup page is `/start`. It collects the plan, technician seat count, company name, and manager name/email. `/api/plans` reads the configured active monthly Stripe Prices and returns their amount and test/live mode; the browser does not contain a hard-coded subscription amount. `$29` Core and `$49` Pro are sandbox values from the internal trial spec, not approved live prices. `/api/start-trial` creates a Stripe Checkout subscription with a 30-day trial and the configured monthly per-technician Price. The site does not collect card details.
+The candidate signup page is `/start`. It collects the plan, technician seat count, company name, and manager name/email. `/api/plans` reads the configured active monthly Stripe Prices and returns their amount and test/live mode; the browser does not contain a hard-coded subscription amount. `$29` Core and `$49` Pro are sandbox values from the internal trial spec, not approved live prices. No live Stripe prices could be verified from this workspace, which has no Stripe credentials. `/api/start-trial` creates a Stripe Checkout subscription with a 30-day trial and the configured monthly per-technician Price. Stripe Checkout collects the payment method; the website does not handle raw card details. Signup is closed by default unless `SELF_SERVE_SIGNUP_ENABLED=true`.
+
+### Proposed feature matrix, checked against Portal entitlements
+
+| Nexus Core | Nexus Pro |
+| --- | --- |
+| Nexus Talk for company questions | Everything in Core |
+| Capture, categorize, approve, and retrieve organization knowledge | Dispatch and assigned work |
+| Organization briefs | Ticket briefs and ticket-level memory retrieval |
+|  | Work execution, evidence capture, submission, and manager work review |
+
+This matches `product_entitlements.py` in the Portal candidate. Core's knowledge approval is separate from Pro's manager review of submitted field work. Keep the website wording explicit about that distinction. The proposed live price remains unverified; the only known `$29` Core and `$49` Pro values are sandbox test prices.
 
 The candidate webhook persists verified checkout and initial subscription messages
 to D1, then a scheduled Worker delivers them to the Work Portal using signed
-requests. `/started` displays a verified coarse setup status. Subscription
-updates, cancellations, failed payments, and seat changes still need the
-revisioned lifecycle integration. See `../docs/SELF_SERVE_WEBSITE_DELIVERY.md`.
+requests. Subscription revisions are reconciled every 15 minutes. `/started`
+displays a verified coarse setup status. An Access-protected operator page has
+audited retry; a separate signed endpoint supports manager Billing Portal access;
+verified-email recovery sends secure billing links. The Portal endpoint is not
+yet available in its active hosted customer-work service, so the complete
+signup-to-manager-review path remains unproven. See
+`../docs/SELF_SERVE_WEBSITE_DELIVERY.md`.
 
 Configure these Cloudflare Pages secrets/variables separately for test and live environments:
 
@@ -55,16 +70,23 @@ Configure these Cloudflare Pages secrets/variables separately for test and live 
 - `STRIPE_PRICE_ID_NEXUS_PRO`: recurring per-technician Pro price.
 - `STRIPE_WEBHOOK_SECRET`: endpoint signing secret for `/api/stripe-webhook`.
 - `SIGNUP_TERMS_VERSION`: version string for the reviewed terms presented and accepted during signup.
+- `SELF_SERVE_SIGNUP_ENABLED`: explicit feature flag; keep `false` until acceptance gates pass.
 - `NEXUS_SELF_SERVE_DELIVERY_URL`: exact HTTPS Portal/API `/v1/platform/self-serve/events` endpoint.
 - `NEXUS_SELF_SERVE_HMAC_KEY_ID`: delivery key ID agreed with Nexus Tech.
 - `NEXUS_SELF_SERVE_HMAC_SECRET_HEX`: at least 32 bytes of key material, lowercase hex.
 - `SIGNUP_DB`: D1 binding shared with the scheduled delivery Worker.
+- `SIGNUP_RECOVERY_EMAIL_HMAC_SECRET_HEX` and `SIGNUP_RECOVERY_CODE_HMAC_SECRET_HEX`: separate keyed digests for recovery identity and one-time codes.
+- `NEXUS_BILLING_HMAC_KEY_ID` and `NEXUS_BILLING_HMAC_SECRET_HEX`: separate server-to-server signing identity for Portal manager billing handoff.
+- `NEXUS_WORK_PORTAL_RETURN_URL`: exact HTTPS manager return route after Stripe Billing Portal.
+- `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`: Cloudflare Access identity validation for the internal billing operations page and APIs.
+- `RESEND_API_KEY` and `PILOT_REQUEST_FROM`: transactional email configuration used by verified-email billing recovery.
 
 Stripe must send `checkout.session.completed` events to `https://amohelix.com/api/stripe-webhook` in production. Keep test and live keys, Price IDs, D1 databases, webhook secrets, and delivery keys separated. The website acknowledges Stripe only after it commits the verified messages to D1. Portal outages are retried by the scheduled Worker.
 
 The `/started` page polls a server-side adapter that verifies the Checkout Session
-and returns only a coarse setup state. Verified-email recovery when manager
-sign-in fails is still required before launch.
+and returns only a coarse setup state. Recovery endpoints are implemented in
+the candidate but require configuration, retention/privacy review, and end-to-end
+testing before launch.
 
 The older pilot-request API and private request inbox are retained for access to historical inquiries. They are not linked from the public customer journey.
 
@@ -72,10 +94,10 @@ The older pilot-request API and private request inbox are retained for access to
 
 - Confirm approved live monthly prices and create matching Stripe live Prices; keep test and live configuration separate. The currently documented `$29`/`$49` prices are sandbox values only.
 - Configure and verify Stripe test-mode Prices, trial behavior, and no onboarding fee.
-- Implement and configure the Work Portal provisioning endpoint and manager invitation lifecycle.
-- Agree with Nexus Tech on a versioned, durable, idempotent signup and subscription lifecycle contract, including status lookup and invitation recovery.
+- Publish the self-service endpoint in the active customer-work service; the current Portal message says the existing intake code is only in an older staging entrypoint.
+- Freeze and test the separate manager billing handoff request/signature/replay contract with Nexus Tech.
 - Complete an internal checkout-to-manager-review test before changing the live website's Request a pilot path.
-- Replace the existing TestFlight-only privacy notice with a customer signup/privacy notice and publish reviewed subscription terms.
+- Review and approve the customer signup privacy notice and subscription terms; both are prelaunch drafts. Verify cancellation configuration in Stripe Dashboard against the terms.
 - Verify checkout, webhook retry/idempotency, manager invitation, and Portal onboarding end to end before enabling the live CTA.
 
 ## Privacy notice route

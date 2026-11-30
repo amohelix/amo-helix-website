@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { onRequestPost } from "../functions/api/billing/portal-session.js";
+import { storeVerifiedCheckout } from "../functions/lib/self-serve-delivery.js";
+
+const secretHex = "ab".repeat(32);
+const nonce = "4511e24a-e99a-4c70-93f4-c7b309842711";
+const referenceId = `ref_${"a".repeat(48)}`;
+const event = { id: "evt_BillingTest123", type: "checkout.session.completed", livemode: false,
+  data: { object: { id: "cs_test_Billing123" } } };
+const signup = {
+  signup_attempt_id: nonce, company_name: "Example Company", manager_name: "Taylor Example",
+  manager_email: "taylor@example.com", plan: "nexus_pro", technician_count: 3,
+  terms_acceptance_version: "terms-v1", stripe_checkout_session_id: "cs_test_Billing123",
+  stripe_customer_id: "cus_Billing123", stripe_subscription_id: "sub_Billing123",
+  stripe_price_id: "price_Pro123", subscription_status: "trialing",
+  trial_start_epoch: 1790000000, trial_end_epoch: 1792592000,
+  current_period_end_epoch: 1792592000, cancel_at_period_end: false,
+  cancel_at_epoch: null, pause_collection: null,
+};
+
+function database() {
+  const sqlite = new DatabaseSync(":memory:");
+  for (const file of ["0001_self_serve_delivery.sql", "0002_subscription_revisions.sql", "0003_billing_operations.sql"])
+    sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"));
+  const db = {
+    prepare(sql) { return { bind(...params) { return {
+      first: async () => sqlite.prepare(sql).get(...params),
+      run: async () => ({ meta: { changes: sqlite.prepare(sql).run(...params).changes } }),
+    }; } }; },
+    async batch(statements) {
+      sqlite.exec("BEGIN");
+      try { for (const statement of statements) await statement.run(); sqlite.exec("COMMIT"); }
+      catch (error) { sqlite.exec("ROLLBACK"); throw error; }
+    },
+  };
+  return { db, sqlite };
+}
+
+async function signedRequest(body, nowEpoch) {
+  const raw = JSON.stringify(body);
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  const key = await crypto.subtle.importKey("raw", Uint8Array.from(secretHex.match(/../g), x => Number.parseInt(x, 16)),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const data = `v1\nPOST\n/api/billing/portal-session\n${nowEpoch}\n${digest}`;
+  const signature = Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  return new Request("https://amohelix.example/api/billing/portal-session", { method: "POST",
+    headers: { "content-type": "application/json", "x-nexus-key-id": "portal-billing-v1",
+      "x-nexus-timestamp": String(nowEpoch), "x-nexus-signature": `v1=${signature}`,
+      "idempotency-key": body.nonce }, body: raw });
+}
+
+test("signed manager billing handoff checks Stripe binding and rejects nonce replay", async () => {
+  const { db, sqlite } = database();
+  const stored = await storeVerifiedCheckout(db, event, signup, 1_000, "d".repeat(64));
+  sqlite.prepare("UPDATE portal_deliveries SET state='delivered', reference_id=? WHERE message_id IN (?, (SELECT message_id FROM portal_deliveries WHERE parent_message_id=?))")
+    .run(referenceId, stored.messageId, stored.messageId);
+  const nowEpoch = 1_790_000_100;
+  const body = { schema_version: 1, portal_reference_id: referenceId,
+    stripe_customer_id: signup.stripe_customer_id, stripe_subscription_id: signup.stripe_subscription_id,
+    nonce, expires_at_epoch: nowEpoch + 90 };
+  const env = { SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
+    STRIPE_PRICE_ID_NEXUS_PRO: signup.stripe_price_id,
+    NEXUS_BILLING_HMAC_KEY_ID: "portal-billing-v1", NEXUS_BILLING_HMAC_SECRET_HEX: secretHex,
+    NEXUS_WORK_PORTAL_RETURN_URL: "https://portal.example/account" };
+  const current = { id: signup.stripe_subscription_id, customer: signup.stripe_customer_id,
+    status: "trialing", trial_end: signup.trial_end_epoch, cancel_at_period_end: false,
+    cancel_at: null, pause_collection: null, items: { data: [{ quantity: signup.technician_count,
+      current_period_end: signup.current_period_end_epoch,
+      price: { id: signup.stripe_price_id, livemode: false, currency: "usd",
+        recurring: { interval: "month", interval_count: 1 } } }] } };
+  const calls = [];
+  const fetcher = async (url, init = {}) => {
+    calls.push([String(url), init]);
+    if (String(url).includes("/v1/subscriptions/")) return Response.json(current);
+    assert.match(String(url), /\/v1\/billing_portal\/sessions$/);
+    assert.equal(new URLSearchParams(init.body).get("customer"), signup.stripe_customer_id);
+    assert.equal(new URLSearchParams(init.body).get("return_url"), env.NEXUS_WORK_PORTAL_RETURN_URL);
+    return Response.json({ url: "https://billing.stripe.com/session/example", expires_at: nowEpoch + 300 });
+  };
+  const request = await signedRequest(body, nowEpoch);
+  const first = await onRequestPost({ request, env, fetcher, nowEpoch });
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).url, "https://billing.stripe.com/session/example");
+  assert.equal(calls.length, 2);
+  const replay = await onRequestPost({ request: await signedRequest(body, nowEpoch), env, fetcher, nowEpoch });
+  assert.equal(replay.status, 409);
+  assert.equal(calls.length, 3); // Stripe state is rechecked before nonce reservation.
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM billing_portal_nonces").get().total, 1);
+});

@@ -14,15 +14,16 @@
   <header class="site-header">
     <div class="shell nav-shell">
       <a class="brand brand-lockup" href="/" aria-label="AMO Helix home"><img src="/assets/amo-helix-approved-long-logo-v4.png" alt="AMO Helix" /></a>
-      <nav class="site-nav" aria-label="Primary navigation"><a href="/#plans">Plans</a><a href="/privacy">Privacy</a></nav>
+      <nav class="site-nav" aria-label="Primary navigation"><a href="/#plans">Plans</a><a href="/signup-privacy.html">Privacy</a></nav>
     </div>
   </header>
   <main id="signup" class="signup-main">
     <div class="shell signup-layout">
       <section class="signup-intro">
-        <p class="eyebrow"><span></span> START YOUR NEXUS TRIAL</p>
+        <p class="eyebrow"><span></span> NEXUS SELF-SERVICE PREVIEW</p>
         <h1>Set up your field team.</h1>
-        <p class="hero-lede">Choose your plan and technician seats, add your company and manager details, then complete secure checkout. Your Work Portal invitation follows by email.</p>
+        <p class="hero-lede">Self-service signup is being prepared. When available, choose your plan and technician seats, add your company and manager details, and complete Stripe checkout before receiving a Work Portal invitation.</p>
+        <p class="legal-draft-banner">Trial signup is not open yet. Privacy and subscription terms are draft versions under review.</p>
         <ol class="signup-steps" aria-label="Signup steps">
           <li><strong>Choose your plan</strong><span>Set technician seats for Core or Pro.</span></li>
           <li><strong>Complete Stripe checkout</strong><span>Start a 30-day trial with monthly billing afterward.</span></li>
@@ -31,7 +32,7 @@
       </section>
       <section class="signup-card" aria-labelledby="signup-title">
         <h2 id="signup-title">Create your trial</h2>
-        <p class="signup-card-intro">No onboarding fee. You can review your trial and billing terms in Stripe before checkout.</p>
+        <p class="signup-card-intro">A payment method will be required. The 30-day trial starts when checkout completes; monthly billing begins after the trial at the price and seat count shown by Stripe. No onboarding fee.</p>
         <form id="trial-form" novalidate>
           <fieldset>
             <legend>Choose your plan</legend>
@@ -46,15 +47,15 @@
           <label class="signup-field"><span>Company name</span><input name="company_name" type="text" maxlength="200" autocomplete="organization" required></label>
           <label class="signup-field"><span>Manager name</span><input name="manager_name" type="text" maxlength="100" autocomplete="name" required></label>
           <label class="signup-field"><span>Manager work email</span><input name="manager_email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" required></label>
-          <label class="signup-consent"><input name="terms_accepted" type="checkbox" required><span>I’m authorized to start a subscription for this company. Stripe will show the 30-day trial, monthly price, and payment terms before I complete checkout.</span></label>
+          <label class="signup-consent"><input name="terms_accepted" type="checkbox" required><span>I’m authorized to start this subscription and have reviewed the <a href="/subscription-terms.html">subscription terms</a>. Stripe will show the 30-day trial, monthly amount, and payment method before I complete checkout.</span></label>
           <button class="button button-primary signup-submit" type="submit">Continue to secure checkout</button>
           <p id="signup-status" class="signup-status" role="status" aria-live="polite"></p>
-          <p class="signup-privacy">Your details are used to set up your account and send the Work Portal invitation. See our <a href="/privacy">Privacy Notice</a>.</p>
+          <p class="signup-privacy">Your details are used to set up the workspace and send the manager invitation. Read the <a href="/signup-privacy.html">customer privacy notice</a>.</p>
         </form>
       </section>
     </div>
   </main>
-  <footer class="signup-footer"><div class="shell"><a href="/">AMO Helix</a><span>·</span><a href="/privacy">Privacy</a><span>·</span><a href="mailto:kevin@amohelix.com">Contact</a></div></footer>
+  <footer class="signup-footer"><div class="shell"><a href="/">AMO Helix</a><span>·</span><a href="/signup-privacy.html">Privacy</a><span>·</span><a href="/subscription-terms.html">Subscription terms</a><span>·</span><a href="/billing-recovery.html">Billing recovery</a><span>·</span><a href="mailto:kevin@amohelix.com">Contact</a></div></footer>
   <script>
     const form=document.querySelector('#trial-form');
     const status=document.querySelector('#signup-status');
