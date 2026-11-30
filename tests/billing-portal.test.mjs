@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { onRequestPost } from "../functions/api/billing/portal-session.js";
+import { createStripeBillingPortalSession } from "../functions/lib/stripe-billing.js";
 import { storeVerifiedCheckout } from "../functions/lib/self-serve-delivery.js";
 
 const secretHex = "ab".repeat(32);
 const nonce = "4511e24a-e99a-4c70-93f4-c7b309842711";
 const referenceId = `ref_${"a".repeat(48)}`;
+const portalUrl = `https://billing.stripe.com/p/session?secret=test_${"A".repeat(40)}`;
 const event = { id: "evt_BillingTest123", type: "checkout.session.completed", livemode: false,
   data: { object: { id: "cs_test_Billing123" } } };
 const signup = {
@@ -64,6 +66,7 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
     stripe_customer_id: signup.stripe_customer_id, stripe_subscription_id: signup.stripe_subscription_id,
     nonce, expires_at_epoch: nowEpoch + 90 };
   const env = { NEXUS_BILLING_HANDOFF_ENABLED: "true", SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
+    STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_NexusTest123",
     STRIPE_PRICE_ID_NEXUS_PRO: signup.stripe_price_id,
     NEXUS_BILLING_HMAC_KEY_ID: "portal-billing-v1", NEXUS_BILLING_HMAC_SECRET_HEX: secretHex,
     NEXUS_WORK_PORTAL_RETURN_URL: "https://portal.example/account" };
@@ -80,12 +83,13 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
     assert.match(String(url), /\/v1\/billing_portal\/sessions$/);
     assert.equal(new URLSearchParams(init.body).get("customer"), signup.stripe_customer_id);
     assert.equal(new URLSearchParams(init.body).get("return_url"), env.NEXUS_WORK_PORTAL_RETURN_URL);
-    return Response.json({ url: "https://billing.stripe.com/session/example", expires_at: nowEpoch + 300 });
+    assert.equal(new URLSearchParams(init.body).get("configuration"), env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID);
+    return Response.json({ url: portalUrl });
   };
   const request = await signedRequest(body, nowEpoch);
   const first = await onRequestPost({ request, env, fetcher, nowEpoch });
   assert.equal(first.status, 200);
-  assert.equal((await first.json()).url, "https://billing.stripe.com/session/example");
+  assert.equal((await first.json()).url, portalUrl);
   assert.equal(calls.length, 2);
   const replay = await onRequestPost({ request: await signedRequest(body, nowEpoch), env, fetcher, nowEpoch });
   assert.equal(replay.status, 409);
@@ -102,4 +106,27 @@ test("manager billing handoff stays closed unless explicitly enabled", async () 
     fetcher: async () => { fetchCalls += 1; throw new Error("must remain closed"); } });
   assert.equal(response.status, 503);
   assert.equal(fetchCalls, 0);
+});
+
+test("Stripe portal session needs an explicit configuration and current URL shape", async () => {
+  const valid = { STRIPE_SECRET_KEY: "sk_test_example",
+    STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_NexusTest123" };
+  let calls = 0;
+  const fetcher = async (_url, init) => {
+    calls += 1;
+    assert.equal(new URLSearchParams(init.body).get("configuration"), valid.STRIPE_BILLING_PORTAL_CONFIGURATION_ID);
+    return Response.json({ url: portalUrl });
+  };
+  await assert.rejects(createStripeBillingPortalSession(
+    { STRIPE_SECRET_KEY: valid.STRIPE_SECRET_KEY }, "cus_Billing123",
+    { returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test", fetcher },
+  ), /billing_session_configuration_invalid/);
+  assert.equal(calls, 0);
+  assert.equal((await createStripeBillingPortalSession(valid, "cus_Billing123", {
+    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test", fetcher,
+  })).url, portalUrl);
+  const hostile = async () => Response.json({ url: `${portalUrl}&redirect=https://evil.example` });
+  await assert.rejects(createStripeBillingPortalSession(valid, "cus_Billing123", {
+    returnUrl: "https://work.amohelix.com/staging-portal", idempotencyKey: "billing-test-2", fetcher: hostile,
+  }), /billing_session_create_failed/);
 });

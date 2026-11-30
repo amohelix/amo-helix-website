@@ -1,15 +1,19 @@
 const STRIPE_API_VERSION = "2025-03-31.basil";
+const PORTAL_URL = /^https:\/\/billing\.stripe\.com\/p\/session\?secret=(?:test|live)_[A-Za-z0-9_-]{20,1024}$/;
 
 export async function createStripeBillingPortalSession(env, customerId, {
   returnUrl, idempotencyKey, fetcher = fetch,
 }) {
   if (typeof env.STRIPE_SECRET_KEY !== "string" || !/^sk_(?:test|live)_/.test(env.STRIPE_SECRET_KEY)
+      || typeof env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID !== "string"
+      || !/^bpc_[A-Za-z0-9]+$/.test(env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID)
       || typeof customerId !== "string" || !/^cus_[A-Za-z0-9]+$/.test(customerId)
       || typeof returnUrl !== "string" || !returnUrl.startsWith("https://")
       || typeof idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{1,255}$/.test(idempotencyKey)) {
     throw new Error("billing_session_configuration_invalid");
   }
-  const params = new URLSearchParams({ customer: customerId, return_url: returnUrl });
+  const params = new URLSearchParams({ customer: customerId, return_url: returnUrl,
+    configuration: env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID });
   const response = await fetcher("https://api.stripe.com/v1/billing_portal/sessions", {
     method: "POST",
     headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION,
@@ -17,7 +21,7 @@ export async function createStripeBillingPortalSession(env, customerId, {
     body: params, redirect: "error", signal: AbortSignal.timeout(10_000),
   });
   const session = await response.json().catch(() => ({}));
-  if (!response.ok || typeof session.url !== "string" || !session.url.startsWith("https://billing.stripe.com/")) {
+  if (!response.ok || typeof session.url !== "string" || !PORTAL_URL.test(session.url)) {
     throw new Error("billing_session_create_failed");
   }
   return { url: session.url, expires_at_epoch: Number.isSafeInteger(session.expires_at) ? session.expires_at : null };
