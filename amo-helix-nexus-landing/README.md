@@ -50,6 +50,7 @@ Configure these Cloudflare Pages secrets/variables separately for test and live 
 - `STRIPE_PRICE_ID_NEXUS_CORE`: recurring per-technician Core price.
 - `STRIPE_PRICE_ID_NEXUS_PRO`: recurring per-technician Pro price.
 - `STRIPE_WEBHOOK_SECRET`: endpoint signing secret for `/api/stripe-webhook`.
+- `SIGNUP_TERMS_VERSION`: version string for the reviewed terms presented and accepted during signup.
 - `NEXUS_ONBOARDING_WEBHOOK_URL`: HTTPS Portal/API endpoint that consumes the verified signup handoff.
 - `NEXUS_ONBOARDING_WEBHOOK_SECRET`: shared secret for that Portal endpoint.
 

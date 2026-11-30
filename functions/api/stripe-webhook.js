@@ -4,6 +4,7 @@ const PLANS = Object.freeze({
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STRIPE_ID = /^(?:evt|cs|cus|sub|price)_[A-Za-z0-9]+$/;
+const TERMS_VERSION = /^[A-Za-z0-9._-]{1,80}$/;
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -68,9 +69,8 @@ function normalizedSignup(session, subscription, env) {
       || typeof metadata.company_name !== "string" || metadata.company_name.length < 2 || metadata.company_name.length > 200
       || typeof metadata.manager_name !== "string" || metadata.manager_name.length < 1 || metadata.manager_name.length > 100
       || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(managerEmail) || managerEmail.length > 254
-      || metadata.terms_acceptance_version !== "website_self_service_v1"
+      || typeof metadata.terms_acceptance_version !== "string" || !TERMS_VERSION.test(metadata.terms_acceptance_version)
       || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99
-      || metadata.onboarding_fee_cents !== "0"
       || typeof customerId !== "string" || !STRIPE_ID.test(customerId)
       || typeof subscriptionId !== "string" || !STRIPE_ID.test(subscriptionId)
       || typeof priceId !== "string" || priceId !== env[expectedPlan]
@@ -88,7 +88,6 @@ function normalizedSignup(session, subscription, env) {
     manager_email: managerEmail,
     plan,
     technician_count: quantity,
-    onboarding_fee_cents: 0,
     terms_acceptance_version: metadata.terms_acceptance_version,
     stripe_checkout_session_id: session.id,
     stripe_customer_id: customerId,

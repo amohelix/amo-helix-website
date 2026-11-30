@@ -1,25 +1,22 @@
-# Nexus self-service signup handoff
+# Website to Work Portal signup contract
 
-This contract connects the AMO Helix website signup and Stripe checkout to the Nexus Work Portal. The marketing site owns signup fields and Stripe Checkout. The Work Portal owns customer organization provisioning, manager invitation, and all remaining Nexus-assisted onboarding after the manager accepts the invitation.
+Status: proposed v1 interface, coordinated with Nexus Tech. The Portal endpoint, website delivery worker, status adapter, Stripe live prices, and end-to-end flow are not yet production-ready. Keep PR #7 in draft and keep the live website on “Request a pilot” until the internal checkout-to-manager-review test passes.
 
-This document records the website's proposed request shape. It is not yet the agreed production contract. Nexus Tech and the COO website task must confirm authenticated intake, durable delivery, lifecycle events, status lookup, and recovery behavior before the draft PR is made ready or merged.
+The detailed Portal contract is maintained in Nexus Tech's `docs/SELF_SERVE_WORK_PORTAL_HANDOFF_V1.md`. This file records the website's responsibilities and the fields the website must send.
 
-## Customer sequence
+## Customer flow and ownership
 
-1. Customer visits `amohelix.com` and chooses Start free trial.
-2. Customer selects Nexus Core or Nexus Pro, enters technician seats, company name, manager name, and manager work email.
-3. Website creates a Stripe subscription checkout with a 30-day trial, the selected per-technician Price, the exact seat quantity, and no onboarding fee.
-4. After successful checkout, Stripe sends `checkout.session.completed` to the website webhook.
-5. Website verifies the Stripe signature and retrieves the current subscription. It validates the selected plan Price ID, quantity, trial status, and 30-day trial duration.
-6. Website sends an authenticated, idempotent signup event to the Work Portal provisioning endpoint.
-7. Portal provisions the company workspace and queues the initial manager invitation. The website success page asks the customer to watch for that invitation.
-8. After accepting the invitation, the manager enters the Work Portal. The Nexus agent completes the remaining company setup, including company workflow, work orders, inventory, technician invitations, and app access.
+1. Website collects Core or Pro, technician seats, company name, manager name, and manager work email.
+2. Website creates Stripe Checkout server-side using an allowlisted recurring monthly Price, a 30-day trial, and the selected technician quantity. It creates no onboarding fee.
+3. After checkout, the website verifies Stripe's signature, fetches current Stripe subscription state, validates the Price, quantity, environment, and trial terms, then durably records the event before acknowledging Stripe.
+4. A website delivery worker sends the signed v1 message to the Portal. The Portal durably accepts the message, creates one tenant intent, and queues organization creation and the manager invitation.
+5. After accepting the Work Portal invitation, the manager signs in and works with Nexus Agent to complete company setup within the plan and seat limit.
 
-The customer authorizes the subscription through Stripe Checkout. The manager invitation arrives only after checkout completion has been verified and the Portal has accepted the provisioning event. The current website success page is provisional until the Portal reports a durable provisioning status and recovery path.
+The website owns public signup, Stripe checkout, webhook intake, current subscription snapshots, retries, customer-safe setup status, and Stripe billing lifecycle. Nexus Tech owns the Portal endpoint, tenant provisioning, invitation lifecycle, plan/seat enforcement, Work Portal onboarding, and Nexus Agent.
 
-## Server-authoritative plan feature matrix
+## Server-authoritative feature matrix
 
-The website's plan descriptions must match `commercial-nexus/src/commercial_nexus/product_entitlements.py`:
+Source: `commercial-nexus/src/commercial_nexus/product_entitlements.py`.
 
 | Nexus Core | Nexus Pro adds |
 |---|---|
@@ -28,18 +25,20 @@ The website's plan descriptions must match `commercial-nexus/src/commercial_nexu
 | Organization-wide memory retrieval and organization briefs | Ticket briefs and ticket-level memory retrieval |
 |  | Work execution, evidence capture, submission, and manager work review |
 
-Knowledge approval in Core and manager review of submitted field work in Pro are separate entitlements. The website must not describe field-work capture, evidence, submission, or manager work review as Core features.
+Knowledge approval in Core and manager review of submitted field work in Pro are separate entitlements. Core copy must not promise dispatch, assigned work, work evidence/submission, or manager work review.
 
-The `$29` Core and `$49` Pro amounts in the internal trial spec are sandbox values only. Production pricing must come from the configured live Stripe Price objects after approval; the website must not hard-code those sandbox amounts as live prices.
+## Proposed v1 Portal messages
 
-## Website to Portal request
-
-The website sends a JSON `POST` to the configured `NEXUS_ONBOARDING_WEBHOOK_URL` with:
+The exact signed schema and status lifecycle are defined in the Nexus Tech handoff contract. The initial signup message is:
 
 ```json
 {
-  "event_id": "evt_...",
-  "event_type": "checkout.session.completed",
+  "schema_version": 1,
+  "kind": "signup.checkout_verified",
+  "message_id": "UUID",
+  "stripe_event_id": "evt_...",
+  "stripe_event_type": "checkout.session.completed",
+  "livemode": false,
   "signup": {
     "signup_attempt_id": "UUID",
     "company_name": "Example Service Company",
@@ -47,8 +46,7 @@ The website sends a JSON `POST` to the configured `NEXUS_ONBOARDING_WEBHOOK_URL`
     "manager_email": "taylor@example.com",
     "plan": "nexus_core",
     "technician_count": 5,
-    "onboarding_fee_cents": 0,
-    "terms_acceptance_version": "website_self_service_v1",
+    "terms_acceptance_version": "reviewed_terms_version",
     "stripe_checkout_session_id": "cs_...",
     "stripe_customer_id": "cus_...",
     "stripe_subscription_id": "sub_...",
@@ -60,24 +58,27 @@ The website sends a JSON `POST` to the configured `NEXUS_ONBOARDING_WEBHOOK_URL`
 }
 ```
 
-Headers:
+No onboarding-fee field is sent. Follow-up `subscription.snapshot` messages carry current plan, seat count, subscription state, trial end, and a durable per-subscription source revision. The website must process state changes idempotently and not rely on Stripe event arrival order.
 
-- `Authorization: Bearer <NEXUS_ONBOARDING_WEBHOOK_SECRET>`
-- `Idempotency-Key: <Stripe event ID>`
-- `Content-Type: application/json`
+## Signed delivery and customer status
 
-Portal should verify the shared secret, validate the fixed plan/price/seat schema, persist the event ID, and apply the operation idempotently. Return 2xx only after the organization and manager invitation are durably accepted/queued. Return 5xx for temporary failures so Stripe retries. Never create a second tenant or invitation when Stripe retries the same event.
+- Endpoint: `POST /v1/platform/self-serve/events`.
+- Sign each delivery attempt with HMAC-SHA256 over the versioned method/path/timestamp/body-hash string specified in the Nexus Tech v1 contract. Keep a stable message ID and body across retries; refresh the timestamp and signature for each attempt.
+- Authenticate with a dedicated key ID and secret for each environment. Keep both out of browser code and logs.
+- Persist the Stripe event before acknowledging Stripe. Retry transient portal failures from a durable worker; expose permanent failures to an operator for recovery.
+- Treat the Portal's `202 accepted` or exact-replay `200` response as durable receipt. Store its opaque `reference_id` against the Stripe Checkout Session.
+- The success page must verify the Checkout Session server-side, then display only the Portal's coarse status and non-PII support reference. It must never display a manager email, WorkOS ID, invitation URL, service key, or Stripe secret.
+- Customer-safe states are `accepted`, `organization_pending`, `invitation_pending`, `invitation_sent`, `manager_active`, and `needs_attention`. Provide a recovery/support path for `needs_attention`; do not leave an endless “setting up” message.
 
-Portal owns creating and binding the WorkOS organization, customer tenant, and initial manager membership/invitation. Portal onboarding should begin only when the manager accepts the invitation. The Work Portal agent then uses its authenticated, tenant-scoped tools for the remaining setup. The website never receives WorkOS tokens or Portal administrative credentials.
+## Pricing and release gates
 
-## Expected website configuration
+The `$29` Core and `$49` Pro amounts documented in the internal trial spec are sandbox values, not approved live prices. `/api/plans` reads the active configured Stripe Price records and labels test-mode amounts as sandbox. Confirm actual live Price IDs and amounts in Stripe before presenting them as live prices or enabling live Checkout.
 
-- `SIGNUP_SITE_ORIGIN`
-- `STRIPE_SECRET_KEY`
-- `STRIPE_PRICE_ID_NEXUS_CORE`
-- `STRIPE_PRICE_ID_NEXUS_PRO`
-- `STRIPE_WEBHOOK_SECRET`
-- `NEXUS_ONBOARDING_WEBHOOK_URL`
-- `NEXUS_ONBOARDING_WEBHOOK_SECRET`
+Before the live CTA changes from “Request a pilot” to “Start free trial,” complete:
 
-Use separate values for Stripe test and live mode. The production site should not enable signup until the customer privacy notice and reviewed subscription terms describe the fields, Stripe billing/trial, Portal invitation, and subsequent processing.
+- Reconcile every plan description with the server feature matrix above.
+- Confirm approved live Core and Pro prices, billing period, trial start/end, cancellation behavior, and seat-change behavior.
+- Publish customer-ready privacy notice and subscription terms with an approved version recorded in checkout metadata.
+- Implement the Portal v1 intake and status/recovery endpoints; implement durable website storage and retries.
+- Exercise duplicate events, portal outages/timeouts, invitation failures, cancellations, payment failures/recovery, and seat/plan changes.
+- Complete an internal checkout-to-manager-review flow and verify tenant, entitlement, and seat enforcement.

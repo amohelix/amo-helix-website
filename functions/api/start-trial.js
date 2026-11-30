@@ -5,6 +5,7 @@ const PLANS = Object.freeze({
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PRICE_ID = /^price_[A-Za-z0-9]+$/;
+const TERMS_VERSION = /^[A-Za-z0-9._-]{1,80}$/;
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -57,12 +58,16 @@ export async function onRequestPost({ request, env }) {
   const managerEmail = clean(input.manager_email, 254).toLowerCase();
   const attemptId = input.signup_attempt_id;
   const termsAccepted = input.terms_accepted === true;
+  const termsVersion = env.SIGNUP_TERMS_VERSION;
 
   if (!Object.hasOwn(PLANS, plan) || !Number.isSafeInteger(technicianCount) || technicianCount < 1 || technicianCount > 99
       || companyName.length < 2 || managerName.length < 1
       || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(managerEmail)
       || managerEmail.length > 254 || !UUID.test(attemptId || "") || !termsAccepted) {
     return json({ message: "Check your company, manager, plan, seat count, and billing authorization." }, 422);
+  }
+  if (typeof termsVersion !== "string" || !TERMS_VERSION.test(termsVersion)) {
+    return json({ message: "Customer subscription terms are not configured yet." }, 503);
   }
 
   const stripeSecret = env.STRIPE_SECRET_KEY;
@@ -98,9 +103,7 @@ export async function onRequestPost({ request, env }) {
     manager_email: managerEmail,
     plan,
     technician_count: String(technicianCount),
-    onboarding_fee_cents: "0",
-    terms_acceptance_version: "website_self_service_v1",
-    source: "amohelix_website",
+    terms_acceptance_version: termsVersion,
   };
   const params = new URLSearchParams();
   params.set("mode", "subscription");
