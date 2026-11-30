@@ -71,6 +71,10 @@ export async function onRequestPost({ request, env, fetcher = fetch, nowEpoch = 
         || normalized.stripe_customer_id !== input.stripe_customer_id) {
       return json({ message: "Current subscription could not be verified." }, 503);
     }
+    if (input.cancellation_mode === "at_period_end" && normalized.status === "trialing"
+        && normalized.current_period_end_epoch !== normalized.trial_end_epoch) {
+      return json({ message: "Trial-end cancellation requires assistance. Contact AMO Helix." }, 409);
+    }
     let returnUrl;
     try { returnUrl = portalReturnUrl(env); }
     catch { return json({ message: "Billing return route is not configured." }, 503); }

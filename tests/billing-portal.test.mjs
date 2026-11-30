@@ -138,6 +138,18 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
     ...body, cancellation_mode: "other", nonce: "4511e24a-e99a-4c70-93f4-c7b309842713",
   }, nowEpoch), env, fetcher, nowEpoch });
   assert.equal(invalid.status, 400);
+  current.items.data[0].current_period_end += 86_400;
+  const unsafe = await onRequestPost({ request: await signedRequest({
+    ...body, nonce: "4511e24a-e99a-4c70-93f4-c7b309842715",
+  }, nowEpoch), env, fetcher, nowEpoch });
+  assert.equal(unsafe.status, 409);
+  assert.equal(configurations.length, 2); // No Stripe portal session for the wrong end date.
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM billing_portal_nonces").get().total, 2);
+  const safeImmediate = await onRequestPost({ request: await signedRequest({
+    ...body, cancellation_mode: "immediately", nonce: "4511e24a-e99a-4c70-93f4-c7b309842716",
+  }, nowEpoch), env, fetcher, nowEpoch });
+  assert.equal(safeImmediate.status, 200);
+  assert.equal(configurations.at(-1), env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID);
 });
 
 test("manager billing handoff stays closed unless explicitly enabled", async () => {
@@ -211,7 +223,7 @@ test("Stripe portal session needs an explicit configuration and current URL shap
   }), /billing_session_create_failed/);
 });
 
-test("verified-email recovery sends both cancellation paths once", async () => {
+for (const mismatch of [false, true]) test(`verified-email recovery ${mismatch ? "omits unsafe trial-end link" : "sends both cancellation paths"} once`, async () => {
   const { db, sqlite } = database();
   const emailSecret = "cd".repeat(32);
   const codeSecret = "ef".repeat(32);
@@ -241,6 +253,7 @@ test("verified-email recovery sends both cancellation paths once", async () => {
       current_period_end: signup.current_period_end_epoch,
       price: { id: signup.stripe_price_id, livemode: false, currency: "usd",
         recurring: { interval: "month", interval_count: 1 } } }] } };
+  if (mismatch) current.items.data[0].current_period_end += 86_400;
   const sent = [];
   const configurations = [];
   const fetcher = async (url, init = {}) => {
@@ -268,12 +281,19 @@ test("verified-email recovery sends both cancellation paths once", async () => {
   const first = await verifyRecoveryCode({ request: request(), env, fetcher,
     now: () => nowEpoch * 1000 });
   assert.equal(first.status, 202, JSON.stringify({ response: await first.json(), configurations, sentCount: sent.length }));
-  assert.deepEqual(configurations, [env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
-    env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]);
+  assert.deepEqual(configurations, mismatch
+    ? [env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]
+    : [env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID,
+      env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID]);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].text, /Review cancellation at period end:/);
+  if (mismatch) {
+    assert.doesNotMatch(sent[0].text, /Review cancellation at (?:period|trial) end:/);
+    assert.match(sent[0].text, /To schedule cancellation at trial end, contact/);
+  } else {
+    assert.match(sent[0].text, /Review cancellation at trial end:/);
+    assert.ok(sent[0].text.includes(portalUrl));
+  }
   assert.match(sent[0].text, /Review immediate cancellation:/);
-  assert.ok(sent[0].text.includes(portalUrl));
   assert.ok(sent[0].text.includes(portalUrl.replace(/A/g, "B")));
   assert.equal((await verifyRecoveryCode({ request: request(), env, fetcher,
     now: () => nowEpoch * 1000 })).status, 400);

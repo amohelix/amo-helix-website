@@ -71,21 +71,27 @@ export async function onRequestPost({ request, env, fetcher = fetch, now = Date.
       if (current && current.stripe_subscription_id === row.subscription_id
           && current.stripe_customer_id === prior.stripe_customer_id
           && !["canceled", "incomplete_expired"].includes(current.status)) {
-        subscriptions.set(current.stripe_subscription_id, current.stripe_customer_id);
+        subscriptions.set(current.stripe_subscription_id, current);
       }
     }
     const returnUrl = siteReturnUrl(env);
     const links = [];
-    for (const [index, [subscriptionId, customerId]] of [...subscriptions].entries()) {
-      const periodEnd = await createStripeBillingPortalSession(env, customerId, {
-        subscriptionId, returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-end`,
-        cancellationMode: "at_period_end", fetcher,
-      });
-      const immediate = await createStripeBillingPortalSession(env, customerId, {
+    for (const [index, [subscriptionId, current]] of [...subscriptions].entries()) {
+      const trialEndMatchesPeriodEnd = current.status !== "trialing"
+        || current.current_period_end_epoch === current.trial_end_epoch;
+      const periodEnd = trialEndMatchesPeriodEnd
+        ? await createStripeBillingPortalSession(env, current.stripe_customer_id, {
+          subscriptionId, returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-end`,
+          cancellationMode: "at_period_end", fetcher,
+        }) : null;
+      const immediate = await createStripeBillingPortalSession(env, current.stripe_customer_id, {
         subscriptionId, returnUrl, idempotencyKey: `recovery-${input.challenge_id}-${index}-now`,
         cancellationMode: "immediately", fetcher,
       });
-      links.push(`Nexus subscription ${index + 1}\nReview cancellation at period end:\n${periodEnd.url}\n\nReview immediate cancellation:\n${immediate.url}`);
+      const delayed = periodEnd
+        ? `Review cancellation at ${current.status === "trialing" ? "trial end" : "period end"}:\n${periodEnd.url}\n\n`
+        : "To schedule cancellation at trial end, contact kevin@amohelix.com.\n\n";
+      links.push(`Nexus subscription ${index + 1}\n${delayed}Review immediate cancellation:\n${immediate.url}`);
     }
     const message = links.length
       ? `Use a secure Stripe link below to review cancellation of a Nexus subscription. Stripe asks you to confirm any cancellation; opening a link does not change your subscription. Each link expires shortly.\n\n${links.join("\n\n")}\n\nFor plan or payment changes, or if you cannot access the cancellation page, contact kevin@amohelix.com.`
