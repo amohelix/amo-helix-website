@@ -26,6 +26,18 @@ test("status does not claim invitation before portal acceptance", async () => {
   } finally { globalThis.fetch = original; }
 });
 
+test("a temporary signup database failure asks the manager to retry status", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ id: sessionId, mode: "subscription", status: "complete" });
+  try {
+    const broken = env(null);
+    broken.SIGNUP_DB.prepare = () => { throw new Error("database unavailable"); };
+    const response = await onRequestGet({ request, env: broken });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { message: "Signup status is temporarily unavailable." });
+  } finally { globalThis.fetch = original; }
+});
+
 test("status relays only the portal's coarse verified state", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async (url, init) => {

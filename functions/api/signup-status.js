@@ -44,8 +44,13 @@ export async function onRequestGet({ request, env }) {
   if (checkout?.id !== sessionId || checkout.mode !== "subscription" || checkout.status !== "complete") {
     return json({ status: "checkout_pending" });
   }
-  const row = await env.SIGNUP_DB.prepare(`SELECT state, reference_id FROM portal_deliveries
-    WHERE kind='signup.checkout_verified' AND checkout_session_id=?`).bind(sessionId).first();
+  let row;
+  try {
+    row = await env.SIGNUP_DB.prepare(`SELECT state, reference_id FROM portal_deliveries
+      WHERE kind='signup.checkout_verified' AND checkout_session_id=?`).bind(sessionId).first();
+  } catch {
+    return json({ message: "Signup status is temporarily unavailable." }, 503);
+  }
   if (!row) return json({ status: "processing" });
   if (row.state === "rejected") return json({ status: "needs_attention" });
   if (row.state !== "delivered" || !REFERENCE.test(row.reference_id || "")) {
