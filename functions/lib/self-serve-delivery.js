@@ -38,11 +38,11 @@ export async function signedHeaders(body, messageId, config, nowEpoch = Math.flo
   return headers;
 }
 
-async function sha256(value) {
+export async function sha256(value) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 
-async function stableMessageId(eventId, kind) {
+export async function stableMessageId(eventId, kind) {
   const digest = await sha256(`amo-helix-self-serve-v1:${kind}:${eventId}`);
   const bytes = Uint8Array.from(digest.slice(0, 32).match(/../g), pair => Number.parseInt(pair, 16));
   bytes[6] = (bytes[6] & 0x0f) | 0x50;
@@ -92,15 +92,15 @@ export async function storeVerifiedCheckout(db, event, signup, nowMs = Date.now(
   const insert = `INSERT OR IGNORE INTO portal_deliveries
     (message_id, kind, stripe_event_id, event_hash, checkout_session_id,
      subscription_id, parent_message_id, message_json, state, attempts,
-     next_attempt_ms, created_at_ms)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)`;
+     next_attempt_ms, created_at_ms, source_revision)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`;
   await db.batch([
     db.prepare(insert).bind(signupId, checkout.kind, event.id, eventHash,
       signup.stripe_checkout_session_id, signup.stripe_subscription_id, null,
-      JSON.stringify(checkout), nowMs, nowMs),
+      JSON.stringify(checkout), nowMs, nowMs, null),
     db.prepare(insert).bind(snapshotId, snapshot.kind, event.id, eventHash,
       null, signup.stripe_subscription_id, signupId,
-      JSON.stringify(snapshot), nowMs, nowMs),
+      JSON.stringify(snapshot), nowMs, nowMs, 1),
     db.prepare(`INSERT OR IGNORE INTO subscription_delivery_state
       (subscription_id, latest_revision, latest_snapshot_json, updated_at_ms)
       VALUES (?, 1, ?, ?)`).bind(signup.stripe_subscription_id,
@@ -112,6 +112,64 @@ export async function storeVerifiedCheckout(db, event, signup, nowMs = Date.now(
     WHERE kind='subscription.snapshot' AND stripe_event_id=?`).bind(event.id).first();
   if (initial?.message_id !== snapshotId) throw new Error("initial_snapshot_not_persisted");
   return { messageId: signupId, duplicate: false };
+}
+
+export async function storeSubscriptionSnapshot(db, event, current, nowMs = Date.now()) {
+  if (!db || typeof db.batch !== "function") throw new Error("signup database unavailable");
+  const eventHash = await sha256(JSON.stringify(event));
+  const messageId = await stableMessageId(event.id, "subscription.snapshot");
+  const existing = async () => db.prepare(`SELECT message_id, event_hash FROM portal_deliveries
+    WHERE kind='subscription.snapshot' AND stripe_event_id=?`).bind(event.id).first();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const seen = await existing();
+    if (seen) {
+      if (seen.event_hash !== eventHash || seen.message_id !== messageId) throw new Error("stripe_event_conflict");
+      return { messageId, duplicate: true };
+    }
+    const state = await db.prepare(`SELECT latest_revision, latest_snapshot_json FROM subscription_delivery_state
+      WHERE subscription_id=?`).bind(current.stripe_subscription_id).first();
+    if (!state) return { untracked: true };
+    const previous = JSON.parse(state.latest_snapshot_json);
+    const { source_revision: _oldRevision, ...previousFields } = previous;
+    if (JSON.stringify(previousFields) === JSON.stringify(current)) return { unchanged: true };
+    const parent = await db.prepare(`SELECT message_id FROM portal_deliveries
+      WHERE subscription_id=? AND source_revision=?`).bind(
+      current.stripe_subscription_id, state.latest_revision,
+    ).first();
+    if (!parent) throw new Error("previous_snapshot_missing");
+    const revision = state.latest_revision + 1;
+    const subscription = { ...current, source_revision: revision };
+    const snapshotJson = JSON.stringify(subscription);
+    const body = JSON.stringify({ schema_version: 1, kind: "subscription.snapshot",
+      message_id: messageId, stripe_event_id: event.id, livemode: event.livemode,
+      subscription });
+    try {
+      await db.batch([
+        db.prepare(`UPDATE subscription_delivery_state SET latest_revision=?,
+          latest_snapshot_json=?, updated_at_ms=? WHERE subscription_id=?
+          AND latest_revision=? AND latest_snapshot_json=?`).bind(
+          revision, snapshotJson, nowMs, current.stripe_subscription_id,
+          state.latest_revision, state.latest_snapshot_json,
+        ),
+        db.prepare(`INSERT INTO portal_deliveries
+          (message_id, kind, stripe_event_id, event_hash, checkout_session_id,
+           subscription_id, parent_message_id, message_json, state, attempts,
+           next_attempt_ms, created_at_ms, source_revision)
+          SELECT ?, 'subscription.snapshot', ?, ?, NULL, ?, ?, ?, 'pending', 0, ?, ?, ?
+          WHERE EXISTS (SELECT 1 FROM subscription_delivery_state WHERE subscription_id=?
+            AND latest_revision=? AND latest_snapshot_json=?)`).bind(
+          messageId, event.id, eventHash, current.stripe_subscription_id,
+          parent.message_id, body, nowMs, nowMs, revision,
+          current.stripe_subscription_id, revision, snapshotJson,
+        ),
+      ]);
+    } catch { continue; }
+    const stored = await existing();
+    if (stored?.message_id === messageId && stored.event_hash === eventHash) {
+      return { messageId, duplicate: false, revision };
+    }
+  }
+  throw new Error("subscription_revision_conflict");
 }
 
 function retryDelay(attempts) {
@@ -153,9 +211,10 @@ export async function deliverOne(env, messageId, { fetcher = fetch, now = Date.n
   const state = referenceId !== null ? "delivered" : terminal ? "rejected" : "pending";
   const nextAttempt = terminal ? 0 : now() + retryDelay(row.attempts);
   const result = await db.prepare(`UPDATE portal_deliveries SET state=?, reference_id=?,
-      last_error=?, next_attempt_ms=?, lease_token=NULL, lease_until_ms=NULL
+      last_error=?, next_attempt_ms=?, lease_token=NULL, lease_until_ms=NULL,
+      message_json=CASE WHEN ?='delivered' THEN '{}' ELSE message_json END
       WHERE message_id=? AND state='sending' AND lease_token=?`).bind(
-    state, referenceId, error, nextAttempt, messageId, leaseToken,
+    state, referenceId, error, nextAttempt, state, messageId, leaseToken,
   ).run();
   if (result.meta?.changes !== 1) return { state: "superseded" };
   return { state, status, referenceId, error };

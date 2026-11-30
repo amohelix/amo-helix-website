@@ -1,4 +1,4 @@
-import { deliverOne, drainDue, storeVerifiedCheckout } from "../lib/self-serve-delivery.js";
+import { deliverOne, drainDue, storeSubscriptionSnapshot, storeVerifiedCheckout } from "../lib/self-serve-delivery.js";
 
 const PLANS = Object.freeze({
   nexus_core: "STRIPE_PRICE_ID_NEXUS_CORE",
@@ -8,6 +8,11 @@ const STRIPE_API_VERSION = "2025-03-31.basil";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STRIPE_ID = /^(?:evt|cs|cus|sub|price)_[A-Za-z0-9]+$/;
 const TERMS_VERSION = /^[A-Za-z0-9._-]{1,80}$/;
+const SUBSCRIPTION_STATUSES = new Set(["incomplete", "incomplete_expired", "trialing", "active",
+  "past_due", "canceled", "unpaid", "paused"]);
+const SUBSCRIPTION_EVENT = /^customer\.subscription\.(?:created|updated|deleted|paused|resumed)$/;
+const INVOICE_EVENT = new Set(["invoice.payment_failed", "invoice.payment_action_required",
+  "invoice.paid", "invoice.payment_succeeded"]);
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -118,6 +123,58 @@ export function normalizedSignup(session, subscription, env) {
   });
 }
 
+export function normalizedSubscription(subscription, env, priorTrialEnd) {
+  const items = subscription.items?.data;
+  const item = Array.isArray(items) && items.length === 1 ? items[0] : null;
+  const price = typeof item?.price === "object" && item.price !== null ? item.price : null;
+  const priceId = price?.id;
+  const quantity = item?.quantity;
+  const trialEnd = Number.isSafeInteger(subscription.trial_end) && subscription.trial_end > 0
+    ? subscription.trial_end : priorTrialEnd;
+  const periodEnd = item?.current_period_end;
+  const cancelAt = subscription.cancel_at_period_end === true ? periodEnd : subscription.cancel_at;
+  const pause = subscription.pause_collection;
+  const pauseCollection = pause === null ? null : pause && typeof pause === "object"
+    && ["keep_as_draft", "mark_uncollectible", "void"].includes(pause.behavior)
+    && (pause.resumes_at === null || Number.isSafeInteger(pause.resumes_at) && pause.resumes_at > 0)
+    ? { behavior: pause.behavior, resumes_at_epoch: pause.resumes_at } : undefined;
+  if (typeof subscription.id !== "string" || !STRIPE_ID.test(subscription.id)
+      || typeof subscription.customer !== "string" || !STRIPE_ID.test(subscription.customer)
+      || typeof priceId !== "string" || !Object.values(PLANS).some(key => env[key] === priceId)
+      || price.livemode !== env.STRIPE_SECRET_KEY.startsWith("sk_live_") || price.currency !== "usd"
+      || price.recurring?.interval !== "month" || price.recurring?.interval_count !== 1
+      || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99
+      || !SUBSCRIPTION_STATUSES.has(subscription.status)
+      || !Number.isSafeInteger(trialEnd) || trialEnd <= 0
+      || !Number.isSafeInteger(periodEnd) || periodEnd <= 0
+      || subscription.cancel_at_period_end !== true && subscription.cancel_at_period_end !== false
+      || cancelAt !== null && (!Number.isSafeInteger(cancelAt) || cancelAt <= 0)
+      || pauseCollection === undefined
+      || subscription.status === "trialing" && periodEnd < trialEnd) return null;
+  return Object.freeze({
+    stripe_customer_id: subscription.customer,
+    stripe_subscription_id: subscription.id,
+    stripe_price_id: priceId,
+    status: subscription.status,
+    technician_count: quantity,
+    trial_end_epoch: trialEnd,
+    current_period_end_epoch: periodEnd,
+    cancel_at_period_end: subscription.cancel_at_period_end,
+    cancel_at_epoch: cancelAt,
+    pause_collection: pauseCollection,
+  });
+}
+
+function subscriptionIdForEvent(event) {
+  const object = event.data?.object;
+  if (SUBSCRIPTION_EVENT.test(event.type)) return object?.id;
+  if (INVOICE_EVENT.has(event.type)) {
+    const value = object?.parent?.subscription_details?.subscription ?? object?.subscription;
+    return typeof value === "object" && value !== null ? value.id : value;
+  }
+  return null;
+}
+
 export async function onRequestPost({ request, env, waitUntil }) {
   if (typeof env.STRIPE_WEBHOOK_SECRET !== "string" || typeof env.STRIPE_SECRET_KEY !== "string") {
     return json({ message: "Webhook configuration unavailable." }, 503);
@@ -129,7 +186,36 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (typeof event.id !== "string" || !STRIPE_ID.test(event.id) || typeof event.type !== "string") {
     return json({ message: "Stripe event could not be processed." }, 503);
   }
-  if (event.type !== "checkout.session.completed") return json({ received: true });
+  if (event.type !== "checkout.session.completed") {
+    const subscriptionId = subscriptionIdForEvent(event);
+    if (!subscriptionId) return json({ received: true });
+    if (typeof subscriptionId !== "string" || !STRIPE_ID.test(subscriptionId)
+        || !env.SIGNUP_DB || typeof env.SIGNUP_DB.batch !== "function") {
+      return json({ message: "Subscription event could not be saved." }, 503);
+    }
+    if (event.livemode !== env.STRIPE_SECRET_KEY.startsWith("sk_live_")) {
+      return json({ message: "Stripe mode did not match the delivery environment." }, 503);
+    }
+    const state = await env.SIGNUP_DB.prepare(`SELECT latest_snapshot_json FROM subscription_delivery_state
+      WHERE subscription_id=?`).bind(subscriptionId).first();
+    if (!state) return json({ received: true }); // Checkout later captures Stripe's current state.
+    let current;
+    try { current = await stripeSubscription(env, subscriptionId); }
+    catch { return json({ message: "Current subscription is temporarily unavailable." }, 503); }
+    const previous = JSON.parse(state.latest_snapshot_json);
+    const snapshot = normalizedSubscription(current, env, previous.trial_end_epoch);
+    if (!snapshot || snapshot.stripe_subscription_id !== subscriptionId
+        || snapshot.stripe_customer_id !== previous.stripe_customer_id) {
+      return json({ message: "Current subscription did not match the saved trial." }, 503);
+    }
+    let stored;
+    try { stored = await storeSubscriptionSnapshot(env.SIGNUP_DB, event, snapshot); }
+    catch { return json({ message: "Subscription change could not be durably saved. Stripe will retry." }, 503); }
+    if (stored.messageId && typeof waitUntil === "function") {
+      waitUntil(deliverOne(env, stored.messageId).then(() => drainDue(env)).catch(() => {}));
+    }
+    return json({ received: true });
+  }
 
   const session = event.data?.object;
   if (session?.object !== "checkout.session" || session.mode !== "subscription" || session.status !== "complete") {

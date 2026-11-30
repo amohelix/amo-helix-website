@@ -108,6 +108,7 @@ export async function onRequestPost({ request, env }) {
   };
   const params = new URLSearchParams();
   params.set("mode", "subscription");
+  params.set("payment_method_collection", "always");
   params.set("client_reference_id", attemptId);
   params.set("customer_email", managerEmail);
   params.set("line_items[0][price]", priceId);

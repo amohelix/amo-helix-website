@@ -1,6 +1,6 @@
 import { deliveryConfig, signedHeaders } from "../lib/self-serve-delivery.js";
 
-const SESSION = /^cs_(?:test_)?[A-Za-z0-9]{8,200}$/;
+const SESSION = /^cs_(?:test_|live_)?[A-Za-z0-9]{8,200}$/;
 const REFERENCE = /^ref_[a-f0-9]{48}$/;
 const PORTAL_STATUS = new Set(["accepted", "organization_pending", "invitation_pending",
   "invitation_sent", "manager_active", "needs_attention"]);

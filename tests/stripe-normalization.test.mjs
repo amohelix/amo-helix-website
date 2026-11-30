@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizedSignup } from "../functions/api/stripe-webhook.js";
+import { normalizedSignup, normalizedSubscription } from "../functions/api/stripe-webhook.js";
 
 const env = { STRIPE_SECRET_KEY: "sk_test_example", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123" };
 const session = {
@@ -48,4 +48,23 @@ test("legacy subscription period and malformed pause state are rejected", () => 
   assert.equal(normalizedSignup(session, {
     ...subscription, pause_collection: { behavior: "unknown", resumes_at: null },
   }, env), null);
+});
+
+test("current subscription normalizes seats, plan, cancellation, and payment status", () => {
+  const active = { ...subscription, id: "sub_Test123", status: "active",
+    trial_end: null, items: { data: [{ ...subscription.items.data[0],
+      quantity: 5, current_period_end: 1795184000 }] } };
+  const updated = normalizedSubscription(active, env, subscription.trial_end);
+  assert.equal(updated.status, "active");
+  assert.equal(updated.technician_count, 5);
+  assert.equal(updated.trial_end_epoch, subscription.trial_end);
+  assert.equal(updated.current_period_end_epoch, 1795184000);
+  const pastDue = normalizedSubscription({ ...active, status: "past_due",
+    cancel_at_period_end: true, cancel_at: 1795184000,
+    pause_collection: { behavior: "keep_as_draft", resumes_at: null } }, env, subscription.trial_end);
+  assert.equal(pastDue.cancel_at_epoch, 1795184000);
+  assert.deepEqual(pastDue.pause_collection,
+    { behavior: "keep_as_draft", resumes_at_epoch: null });
+  assert.equal(normalizedSubscription({ ...active, items: { data: [{ ...active.items.data[0],
+    price: { ...active.items.data[0].price, id: "price_Unknown" } }] } }, env, subscription.trial_end), null);
 });

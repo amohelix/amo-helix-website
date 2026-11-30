@@ -41,3 +41,14 @@ test("status relays only the portal's coarse verified state", async () => {
       plan: "nexus_core", trial_end_epoch: 1792592000 });
   } finally { globalThis.fetch = original; }
 });
+
+test("live Checkout Session references are accepted", async () => {
+  const liveId = "cs_live_abcdefgh";
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ id: liveId, mode: "subscription", status: "complete" });
+  try {
+    const liveRequest = new Request(`https://amohelix.example/api/signup-status?session_id=${liveId}`);
+    const response = await onRequestGet({ request: liveRequest, env: env(null) });
+    assert.deepEqual(await response.json(), { status: "processing" });
+  } finally { globalThis.fetch = original; }
+});

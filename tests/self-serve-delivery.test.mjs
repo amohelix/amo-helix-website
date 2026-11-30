@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { deliverOne, drainDue, storeVerifiedCheckout } from "../functions/lib/self-serve-delivery.js";
+import { deliverOne, drainDue, storeSubscriptionSnapshot, storeVerifiedCheckout } from "../functions/lib/self-serve-delivery.js";
+import { onRequestPost } from "../functions/api/stripe-webhook.js";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync(new URL("../migrations/0001_self_serve_delivery.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../migrations/0002_subscription_revisions.sql", import.meta.url), "utf8"));
   const db = {
     prepare(sql) {
       return {
@@ -90,4 +92,76 @@ test("outage retries the exact signup body, then unlocks its snapshot", async ()
   assert.equal(JSON.parse(deliveredBodies[0]).kind, "signup.checkout_verified");
   assert.equal(JSON.parse(deliveredBodies[1]).kind, "subscription.snapshot");
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM portal_deliveries WHERE state='delivered'").get().count, 2);
+  assert.equal(sqlite.prepare("SELECT message_json FROM portal_deliveries WHERE message_id=?").get(messageId).message_json, "{}");
+});
+
+test("subscription changes advance durable revisions in delivery order", async () => {
+  const { db, sqlite } = database();
+  await storeVerifiedCheckout(db, event, signup, 1000);
+  const first = {
+    stripe_customer_id: signup.stripe_customer_id,
+    stripe_subscription_id: signup.stripe_subscription_id,
+    stripe_price_id: signup.stripe_price_id,
+    status: "active", technician_count: 3,
+    trial_end_epoch: signup.trial_end_epoch,
+    current_period_end_epoch: 1795184000,
+    cancel_at_period_end: false, cancel_at_epoch: null, pause_collection: null,
+  };
+  const changed = { id: "evt_SubUpdate1", type: "customer.subscription.updated", livemode: false };
+  const stored = await storeSubscriptionSnapshot(db, changed, first, 2000);
+  assert.equal(stored.revision, 2);
+  assert.equal((await storeSubscriptionSnapshot(db, changed, first, 3000)).duplicate, true);
+  assert.equal((await storeSubscriptionSnapshot(db,
+    { id: "evt_SubUpdate2", type: "customer.subscription.updated", livemode: false }, first, 4000)).unchanged, true);
+  const ending = { ...first, cancel_at_period_end: true, cancel_at_epoch: first.current_period_end_epoch };
+  assert.equal((await storeSubscriptionSnapshot(db,
+    { id: "evt_SubUpdate3", type: "customer.subscription.updated", livemode: false }, ending, 5000)).revision, 3);
+  const rows = sqlite.prepare("SELECT message_id,parent_message_id,source_revision FROM portal_deliveries WHERE source_revision IS NOT NULL ORDER BY source_revision").all();
+  assert.deepEqual(rows.map(row => row.source_revision), [1, 2, 3]);
+  assert.equal(rows[1].parent_message_id, rows[0].message_id);
+  assert.equal(rows[2].parent_message_id, rows[1].message_id);
+  assert.equal(sqlite.prepare("SELECT latest_revision FROM subscription_delivery_state").get().latest_revision, 3);
+});
+
+async function signedRequest(value, secret) {
+  const body = JSON.stringify(value), timestamp = Math.floor(Date.now() / 1000);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key,
+    new TextEncoder().encode(`${timestamp}.${body}`))), byte => byte.toString(16).padStart(2, "0")).join("");
+  return new Request("https://amohelix.example/api/stripe-webhook", {
+    method: "POST", headers: { "stripe-signature": `t=${timestamp},v1=${signature}` }, body,
+  });
+}
+
+test("signed subscription webhook reads current Stripe state and persists change", async () => {
+  const { db, sqlite } = database();
+  const env = { SIGNUP_DB: db, STRIPE_WEBHOOK_SECRET: "whsec_test",
+    STRIPE_SECRET_KEY: "sk_test_example", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123" };
+  const eventBeforeCheckout = { id: "evt_Before123", type: "customer.subscription.created",
+    livemode: false, data: { object: { id: "sub_Test123" } } };
+  assert.equal((await onRequestPost({ request: await signedRequest(eventBeforeCheckout, env.STRIPE_WEBHOOK_SECRET), env })).status, 200);
+  await storeVerifiedCheckout(db, event, signup, 1000);
+  const subscription = { id: "sub_Test123", customer: "cus_Test123", status: "active",
+    trial_end: null, cancel_at_period_end: true, cancel_at: 1795184000, pause_collection: null,
+    items: { data: [{ quantity: 5, current_period_end: 1795184000,
+      price: { id: "price_Pro123", livemode: false, currency: "usd",
+        recurring: { interval: "month", interval_count: 1 } } }] } };
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.match(String(url), /api\.stripe\.com\/v1\/subscriptions\/sub_Test123/);
+    return Response.json(subscription);
+  };
+  try {
+    const changed = { id: "evt_Changed123", type: "customer.subscription.updated",
+      livemode: false, data: { object: { id: "sub_Test123" } } };
+    const response = await onRequestPost({ request: await signedRequest(changed, env.STRIPE_WEBHOOK_SECRET), env });
+    assert.equal(response.status, 200);
+    assert.equal(sqlite.prepare("SELECT latest_revision FROM subscription_delivery_state").get().latest_revision, 2);
+    const body = JSON.parse(sqlite.prepare("SELECT message_json FROM portal_deliveries WHERE source_revision=2").get().message_json);
+    assert.equal(body.subscription.technician_count, 5);
+    assert.equal(body.subscription.cancel_at_epoch, 1795184000);
+    assert.equal((await onRequestPost({ request: await signedRequest(changed, env.STRIPE_WEBHOOK_SECRET), env })).status, 200);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM portal_deliveries WHERE source_revision=2").get().count, 1);
+  } finally { globalThis.fetch = original; }
 });

@@ -20,7 +20,7 @@
       const status = document.getElementById("signup-status");
       const help = document.getElementById("signup-help");
       const session = new URLSearchParams(location.search).get("session_id");
-      if (!session || !/^cs_(?:test_)?[A-Za-z0-9]{8,200}$/.test(session)) {
+      if (!session || !/^cs_(?:test_|live_)?[A-Za-z0-9]{8,200}$/.test(session)) {
         heading.textContent = "Checkout reference missing";
         status.textContent = "Return to the trial signup page to begin a checkout.";
         return;

@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { onRequestPost } from "../functions/api/start-trial.js";
+
+test("trial checkout explicitly collects a payment method and adds no onboarding fee", async () => {
+  const original = globalThis.fetch;
+  const env = { SIGNUP_SITE_ORIGIN: "https://amohelix.example", STRIPE_SECRET_KEY: "sk_test_example",
+    STRIPE_PRICE_ID_NEXUS_CORE: "price_Test123", SIGNUP_TERMS_VERSION: "terms-v1" };
+  let checkoutParams;
+  globalThis.fetch = async (_url, init) => {
+    if (init?.method === "POST") {
+      checkoutParams = new URLSearchParams(init.body);
+      return Response.json({ url: "https://checkout.stripe.com/test-session" });
+    }
+    return Response.json({ id: "price_Test123", active: true, livemode: false,
+      currency: "usd", recurring: { interval: "month", interval_count: 1 } });
+  };
+  try {
+    const request = new Request("https://amohelix.example/api/start-trial", {
+      method: "POST", headers: { origin: "https://amohelix.example", "content-type": "application/json" },
+      body: JSON.stringify({ plan: "nexus_core", technicians: 2, company_name: "Example Company",
+        manager_name: "Taylor Example", manager_email: "taylor@example.com",
+        signup_attempt_id: "4511e24a-e99a-4c70-93f4-c7b309842711", terms_accepted: true }),
+    });
+    const response = await onRequestPost({ request, env });
+    assert.equal(response.status, 200);
+    assert.equal(checkoutParams.get("payment_method_collection"), "always");
+    assert.equal(checkoutParams.get("subscription_data[trial_period_days]"), "30");
+    assert.equal(checkoutParams.get("line_items[0][quantity]"), "2");
+    assert.equal(checkoutParams.getAll("line_items[0][price]").length, 1);
+  } finally { globalThis.fetch = original; }
+});
