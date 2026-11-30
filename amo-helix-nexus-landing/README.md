@@ -89,6 +89,11 @@ and returns only a coarse setup state. Recovery endpoints are implemented in
 the candidate but require configuration, retention/privacy review, and end-to-end
 testing before launch.
 
+`tests/fixtures/SELF_SERVE_SIGNATURE_VECTOR_V1.json` is a frozen copy of the
+Portal team's synthetic v1 wire fixture. Its test checks the website's
+`signedHeaders` output at the fixture timestamp. This verifies only signature
+and header compatibility; it does not prove the Portal endpoint is deployed.
+
 The older pilot-request API and private request inbox are retained for access to historical inquiries. They are not linked from the public customer journey.
 
 ### Launch gates
