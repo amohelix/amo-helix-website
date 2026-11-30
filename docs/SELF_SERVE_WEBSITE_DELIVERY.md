@@ -2,6 +2,12 @@
 
 This SSD branch is a test candidate. The public signup CTA remains off. Nexus Tech reports a new isolated candidate for checked per-company Work target routing and a separate activation role, but it is disabled and has not been deployed. No migration or live tenant service is deployed, and new-tenant Work runtime and manager onboarding remain unproven. The active customer-work service does not yet expose the self-service intake route. Keep `tenant_activation_status` pending until the separately verified tenant-runtime activation receipt exists; do not infer it from intake acceptance, provider binding, or manager membership. No live signup or live onboarding is claimed.
 
+## Hosted preview checkpoint, 2026-11-30
+
+- Draft website PR #7 at `d41828c` passed its read-only GitHub Actions signup-contract job (46 tests) and Cloudflare Pages preview deployment.
+- The exact preview `https://f557c566.amo-helix-website.pages.dev` served `/` and `/start` as HTML 200. Its `/api/plans` returned JSON 503, `Online trial signup is not available yet.` An invalid checkout reference returned JSON 400 from `/api/signup-status`. These checks prove that the preview runs Pages Functions and keeps trial signup closed; they do not exercise Stripe Checkout, D1 delivery, or a Portal tenant.
+- `api-staging.amohelix.com/v1/session` still returned HTML 500. The company Google Cloud CLI identity required reauthentication, and the Cloudflare CLI was not authenticated in this workspace. No preview secrets, D1 binding, staging migration, or tenant activation were changed for this checkpoint.
+
 ## What is implemented
 
 - Stripe checkout and subscription reads use pinned Stripe API version `2025-03-31.basil`; the subscription period end comes from its single item.
