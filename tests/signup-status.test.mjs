@@ -122,6 +122,21 @@ test("Work Portal continuation appears only after tenant runtime activation is e
   } finally { globalThis.fetch = original; }
 });
 
+test("protected trial preview can continue to the isolated Work Portal", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => String(url).includes("api.stripe.com")
+    ? Response.json({ id: sessionId, mode: "subscription", status: "complete" })
+    : Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "manager_active", tenant_activation_status: "active", plan: "nexus_core",
+      trial_end_epoch: 1792592000 });
+  try {
+    const preview = env({ state: "delivered", reference_id: reference });
+    preview.SIGNUP_SITE_ORIGIN = "https://trial-e2e.amo-helix-trial-test.pages.dev";
+    const response = await onRequestGet({ request, env: preview });
+    assert.equal((await response.json()).portal_url, "https://work-trial.amohelix.com/");
+  } finally { globalThis.fetch = original; }
+});
+
 test("a trial cannot send a ready manager to the public Work Portal", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async url => String(url).includes("api.stripe.com")

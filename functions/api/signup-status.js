@@ -15,7 +15,8 @@ function verifiedPortalUrl(env) {
   const key = env.STRIPE_SECRET_KEY;
   const test = typeof key === "string" && (key.startsWith("sk_test_") || key.startsWith("rk_test_"));
   const live = typeof key === "string" && key.startsWith("sk_live_");
-  if (test && env.SIGNUP_SITE_ORIGIN === "https://amo-helix-trial-test.pages.dev"
+  if (test && ["https://amo-helix-trial-test.pages.dev",
+    "https://trial-e2e.amo-helix-trial-test.pages.dev"].includes(env.SIGNUP_SITE_ORIGIN)
       && env.SIGNUP_WORK_PORTAL_URL === "https://work-trial.amohelix.com/") {
     return env.SIGNUP_WORK_PORTAL_URL;
   }
