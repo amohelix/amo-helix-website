@@ -1,6 +1,7 @@
 name = "amo-helix-signup-delivery-trial"
 main = "index.js"
 compatibility_date = "2026-11-29"
+workers_dev = false
 
 # Scheduled triggers remain absent until the isolated intake and status
 # services, HMAC secret, Stripe test key, and test checkout have been verified.
