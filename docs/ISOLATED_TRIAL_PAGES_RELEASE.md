@@ -24,6 +24,20 @@ wrangler pages deploy amo-helix-nexus-landing \
 
 Read back the deployment ID, source commit, D1 binding, and both disabled
 switches. A healthy closed preview serves `/start` while `/api/plans` reports
-that online trial signup is unavailable. Keep both switches off until the
+that online trial signup is unavailable. Keep both production switches off until the
 isolated Stripe, WorkOS, intake, status, Work Portal, onboarding, and field
 workflow are hosted and their end-to-end tests pass.
+
+## Owner-only sandbox run
+
+The `trial-e2e` branch is a separate Pages preview, protected by Cloudflare
+Access for the account owner. Its `env.preview` values enable signup against
+Stripe test mode and the isolated trial services. The production Pages domain
+stays closed with both feature switches set to `false`. Confirm the preview
+redirects unauthenticated requests to Access and production `/api/plans`
+returns `503` before starting a test checkout. Store the Stripe test key, the
+delivery signing key, and distinct recovery HMAC keys in the Pages preview
+secret environment. The production Stripe webhook receives signed test events
+into the same isolated D1. Keep billing handoff disabled until its separate
+configuration and recovery flow are verified. A successful preview deployment
+does not establish customer readiness.
