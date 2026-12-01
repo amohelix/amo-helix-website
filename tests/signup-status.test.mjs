@@ -7,6 +7,8 @@ const reference = `ref_${"a".repeat(48)}`;
 const request = new Request(`https://amohelix.example/api/signup-status?session_id=${sessionId}`);
 const env = row => ({
   STRIPE_SECRET_KEY: "sk_test_example",
+  SIGNUP_SITE_ORIGIN: "https://amo-helix-trial-test.pages.dev",
+  SIGNUP_WORK_PORTAL_URL: "https://work-trial.amohelix.com/",
   NEXUS_SELF_SERVE_DELIVERY_URL: "https://portal.example/v1/platform/self-serve/events",
   NEXUS_SELF_SERVE_STATUS_URL: "https://status.example/v1/platform/self-serve/signups",
   NEXUS_SELF_SERVE_HMAC_KEY_ID: "test-key",
@@ -115,7 +117,23 @@ test("Work Portal continuation appears only after tenant runtime activation is e
   try {
     const response = await onRequestGet({ request, env: env({ state: "delivered", reference_id: reference }) });
     assert.deepEqual(await response.json(), { status: "manager_active", support_reference: "SUP-123",
-      plan: "nexus_pro", trial_end_epoch: 1792592000 });
+      plan: "nexus_pro", trial_end_epoch: 1792592000,
+      portal_url: "https://work-trial.amohelix.com/" });
+  } finally { globalThis.fetch = original; }
+});
+
+test("a trial cannot send a ready manager to the public Work Portal", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => String(url).includes("api.stripe.com")
+    ? Response.json({ id: sessionId, mode: "subscription", status: "complete" })
+    : Response.json({ schema_version: 1, reference_id: reference, support_reference: "SUP-123",
+      status: "manager_active", tenant_activation_status: "active", plan: "nexus_pro",
+      trial_end_epoch: 1792592000 });
+  try {
+    const trial = env({ state: "delivered", reference_id: reference });
+    trial.SIGNUP_WORK_PORTAL_URL = "https://work.amohelix.com/";
+    const response = await onRequestGet({ request, env: trial });
+    assert.deepEqual(await response.json(), { status: "processing" });
   } finally { globalThis.fetch = original; }
 });
 

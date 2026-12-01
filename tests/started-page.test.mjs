@@ -6,8 +6,9 @@ import vm from "node:vm";
 const html = readFileSync(new URL("../amo-helix-nexus-landing/started.html", import.meta.url), "utf8");
 
 test("Work Portal link is hidden until the verified status adapter reports manager_active", () => {
-  assert.match(html, /id="portal-link"[^>]*href="https:\/\/work\.amohelix\.com\/"[^>]*hidden/);
-  assert.match(html, /portalLink\.hidden\s*=\s*data\.status\s*!==\s*"manager_active"/);
+  assert.match(html, /id="portal-link"[^>]*hidden/);
+  assert.doesNotMatch(html, /id="portal-link"[^>]*href="https:\/\/work\.amohelix\.com\/"/);
+  assert.match(html, /portalLink\.hidden\s*=\s*!portalReady/);
 });
 
 test("pending invitation copy does not claim the company workspace is ready", () => {
@@ -26,7 +27,7 @@ test("support-needed status keeps billing recovery and manual recovery checks av
     "signup-status": { textContent: "" },
     "signup-help": help,
     "signup-support-reference": { textContent: "", hidden: true },
-    "portal-link": { hidden: true },
+    "portal-link": { hidden: true, removeAttribute(name) { delete this[name]; } },
     "signup-recheck": { hidden: true, disabled: false, addEventListener(_event, action) { this.click = action; } },
   };
   let attempts = 0;
@@ -38,7 +39,7 @@ test("support-needed status keeps billing recovery and manual recovery checks av
       attempts += 1;
       return { ok: true, json: async () => attempts === 1
         ? { status: "needs_attention", support_reference: "SUP-123" }
-        : { status: "manager_active" } };
+        : { status: "manager_active", portal_url: "https://work-trial.amohelix.com/" } };
     },
     setTimeout() {},
     clearTimeout() {},
@@ -54,6 +55,7 @@ test("support-needed status keeps billing recovery and manual recovery checks av
   assert.equal(attempts, 2);
   assert.equal(elements["signup-support-reference"].hidden, true);
   assert.equal(elements["portal-link"].hidden, false);
+  assert.equal(elements["portal-link"].href, "https://work-trial.amohelix.com/");
   assert.equal(elements["signup-recheck"].hidden, true);
 });
 
@@ -65,7 +67,7 @@ test("a manager can recheck after a temporary status failure", async () => {
     "signup-heading": { textContent: "" },
     "signup-status": { textContent: "" },
     "signup-support-reference": { textContent: "", hidden: true },
-    "portal-link": { hidden: true },
+    "portal-link": { hidden: true, removeAttribute(name) { delete this[name]; } },
     "signup-recheck": recheck,
   };
   let attempts = 0;
@@ -77,7 +79,7 @@ test("a manager can recheck after a temporary status failure", async () => {
     fetch: async () => {
       attempts += 1;
       if (attempts === 1) throw new Error("temporary status outage");
-      return { ok: true, json: async () => ({ status: "manager_active" }) };
+      return { ok: true, json: async () => ({ status: "manager_active", portal_url: "https://work-trial.amohelix.com/" }) };
     },
     setTimeout() { return 1; },
     clearTimeout() { cleared = true; },
@@ -90,5 +92,6 @@ test("a manager can recheck after a temporary status failure", async () => {
   assert.equal(attempts, 2);
   assert.equal(cleared, true);
   assert.equal(elements["portal-link"].hidden, false);
+  assert.equal(elements["portal-link"].href, "https://work-trial.amohelix.com/");
   assert.equal(recheck.hidden, true);
 });

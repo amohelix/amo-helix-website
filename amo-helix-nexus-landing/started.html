@@ -12,7 +12,7 @@
 <body class="signup-page">
   <a class="skip-link" href="#main">Skip to message</a>
   <header class="site-header"><div class="shell nav-shell"><a class="brand brand-lockup" href="/" aria-label="AMO Helix home"><img src="/assets/amo-helix-approved-long-logo-v4.png" alt="AMO Helix" /></a><nav class="site-nav" aria-label="Primary navigation"><a href="/">Home</a><a href="/signup-privacy.html">Privacy</a></nav></div></header>
-  <main id="main" class="signup-main"><div class="shell signup-success"><p class="eyebrow"><span></span> NEXUS TRIAL SIGNUP</p><h1 id="signup-heading">Checking your signup</h1><p class="hero-lede" id="signup-status" role="status" aria-live="polite">We’re verifying your checkout and Work Portal setup.</p><p class="signup-success-note" id="signup-help">You can keep this page open. If setup needs help, contact <a href="mailto:kevin@amohelix.com">kevin@amohelix.com</a>. If you can’t access the Work Portal, use <a href="/billing-recovery.html">billing recovery</a>.</p><p class="signup-success-note" id="signup-support-reference" hidden></p><div class="signup-status-actions"><a id="portal-link" class="button button-primary" href="https://work.amohelix.com/" target="_blank" rel="noopener noreferrer" hidden>Open Work Portal</a><button id="signup-recheck" class="button button-secondary" type="button" hidden>Check status again</button><a class="button button-secondary" href="/">Back to AMO Helix</a></div></div></main>
+  <main id="main" class="signup-main"><div class="shell signup-success"><p class="eyebrow"><span></span> NEXUS TRIAL SIGNUP</p><h1 id="signup-heading">Checking your signup</h1><p class="hero-lede" id="signup-status" role="status" aria-live="polite">We’re verifying your checkout and Work Portal setup.</p><p class="signup-success-note" id="signup-help">You can keep this page open. If setup needs help, contact <a href="mailto:kevin@amohelix.com">kevin@amohelix.com</a>. If you can’t access the Work Portal, use <a href="/billing-recovery.html">billing recovery</a>.</p><p class="signup-success-note" id="signup-support-reference" hidden></p><div class="signup-status-actions"><a id="portal-link" class="button button-primary" target="_blank" rel="noopener noreferrer" hidden>Open Work Portal</a><button id="signup-recheck" class="button button-secondary" type="button" hidden>Check status again</button><a class="button button-secondary" href="/">Back to AMO Helix</a></div></div></main>
   <footer class="signup-footer"><div class="shell"><a href="/">AMO Helix</a><span>·</span><a href="/signup-privacy.html">Privacy</a><span>·</span><a href="/subscription-terms.html">Terms</a><span>·</span><a href="/billing-recovery.html">Billing recovery</a><span>·</span><a href="mailto:kevin@amohelix.com">Contact</a></div></footer>
   <script>
     (() => {
@@ -54,12 +54,16 @@
               data.status === "pending_activation" ? "Workspace activation in progress" :
                 data.status === "needs_attention" ? "Support is needed" : "Trial signup status";
           status.textContent = messages[data.status];
-          portalLink.hidden = data.status !== "manager_active";
+          const portalReady = data.status === "manager_active"
+            && ["https://work-trial.amohelix.com/", "https://work.amohelix.com/"].includes(data.portal_url);
+          portalLink.hidden = !portalReady;
+          if (portalReady) portalLink.href = data.portal_url;
+          else portalLink.removeAttribute("href");
           supportReference.hidden = data.status !== "needs_attention" || !data.support_reference;
           if (!supportReference.hidden) {
             supportReference.textContent = `Contact AMO Helix support and mention reference ${data.support_reference}.`;
           }
-          terminal = data.status === "manager_active";
+          terminal = portalReady;
           waitingForSupport = data.status === "needs_attention";
         } catch { status.textContent = "We can’t check setup right now. Your checkout status has not changed on this page. Please check again shortly."; }
         checking = false;

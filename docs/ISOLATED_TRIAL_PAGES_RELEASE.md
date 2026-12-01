@@ -4,6 +4,9 @@ The `amo-helix-trial-test` Pages project is a separate test destination. The
 public `amo-helix-website` project is outside this release. Its D1 binding is
 the dedicated `amo-helix-trial-test` database. The committed example config
 contains no credentials and keeps signup and billing handoff disabled.
+The signup status API returns the exact `work-trial.amohelix.com` destination
+only after verified manager and tenant activation. A missing or public Work
+Portal destination keeps the trial continuation closed.
 
 Copy `config/isolated-trial.pages.example.toml` to the repository root as
 `wrangler.toml`. Before each deployment, verify the branch is the intended SSD

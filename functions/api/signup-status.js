@@ -11,6 +11,21 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
     "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" },
 });
 
+function verifiedPortalUrl(env) {
+  const key = env.STRIPE_SECRET_KEY;
+  const test = typeof key === "string" && (key.startsWith("sk_test_") || key.startsWith("rk_test_"));
+  const live = typeof key === "string" && key.startsWith("sk_live_");
+  if (test && env.SIGNUP_SITE_ORIGIN === "https://amo-helix-trial-test.pages.dev"
+      && env.SIGNUP_WORK_PORTAL_URL === "https://work-trial.amohelix.com/") {
+    return env.SIGNUP_WORK_PORTAL_URL;
+  }
+  if (live && env.SIGNUP_SITE_ORIGIN === "https://amohelix.com"
+      && env.SIGNUP_WORK_PORTAL_URL === "https://work.amohelix.com/") {
+    return env.SIGNUP_WORK_PORTAL_URL;
+  }
+  return null;
+}
+
 function statusServiceConfig(env) {
   const url = new URL(env.NEXUS_SELF_SERVE_STATUS_URL);
   const keyId = env.NEXUS_SELF_SERVE_HMAC_KEY_ID;
@@ -79,8 +94,11 @@ export async function onRequestGet({ request, env }) {
       : status.status === "invitation_sent" ? "invitation_sent"
         : status.status === "manager_active" && tenantActivation === "active" ? "manager_active"
           : "pending_activation";
+    const readyPortalUrl = customerStatus === "manager_active" ? verifiedPortalUrl(env) : null;
+    if (customerStatus === "manager_active" && readyPortalUrl === null) return json({ status: "processing" });
     return json({ status: customerStatus, support_reference: status.support_reference,
-      plan: status.plan, trial_end_epoch: status.trial_end_epoch });
+      plan: status.plan, trial_end_epoch: status.trial_end_epoch,
+      ...(readyPortalUrl ? { portal_url: readyPortalUrl } : {}) });
   } catch { return json({ status: "processing" }); }
 }
 
