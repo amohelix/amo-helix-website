@@ -1,0 +1,26 @@
+# Isolated trial Pages release
+
+The `amo-helix-trial-test` Pages project is a separate test destination. The
+public `amo-helix-website` project is outside this release. Its D1 binding is
+the dedicated `amo-helix-trial-test` database. The committed example config
+contains no credentials and keeps signup and billing handoff disabled.
+
+Copy `config/isolated-trial.pages.example.toml` to the repository root as
+`wrangler.toml`. Before each deployment, verify the branch is the intended SSD
+checkout, the tree is clean, the Cloudflare account and Pages project match the
+example, and the exact source commit is recorded. Deploy with the isolated
+project and branch only:
+
+```sh
+wrangler pages deploy amo-helix-nexus-landing \
+  --project-name amo-helix-trial-test \
+  --branch isolated-trial-test \
+  --commit-hash "$(git rev-parse HEAD)" \
+  --commit-dirty=false
+```
+
+Read back the deployment ID, source commit, D1 binding, and both disabled
+switches. A healthy closed preview serves `/start` while `/api/plans` reports
+that online trial signup is unavailable. Keep both switches off until the
+isolated Stripe, WorkOS, intake, status, Work Portal, onboarding, and field
+workflow are hosted and their end-to-end tests pass.
