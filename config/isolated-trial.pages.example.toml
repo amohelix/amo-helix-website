@@ -24,7 +24,7 @@ STRIPE_PRICE_ID_NEXUS_PRO = "price_1UZD97A0WFdMhxJpXpsHYV85"
 # production Pages domain keeps the switches above disabled.
 [env.preview.vars]
 SELF_SERVE_SIGNUP_ENABLED = "true"
-NEXUS_BILLING_HANDOFF_ENABLED = "true"
+NEXUS_BILLING_HANDOFF_ENABLED = "false"
 NEXUS_SELF_SERVE_HMAC_KEY_ID = "trial-staging-v1"
 SIGNUP_SITE_ORIGIN = "https://trial-e2e.amo-helix-trial-test.pages.dev"
 SIGNUP_WORK_PORTAL_URL = "https://work-trial.amohelix.com/"
