@@ -19,7 +19,9 @@ only. It is not evidence of a live customer journey.
   scheduled target. The same isolated Google Cloud HMAC secret version 1 was
   written to encrypted secrets in the test Pages project and delivery Worker;
   both names were read back without exposing their values. The key ID is
-  `trial-staging-v1`. Delivery and status URLs remain unconfigured.
+  `trial-staging-v1` is stored as a Pages encrypted binding, so the Pages
+  config must not define that key a second time. Delivery and status URLs
+  remain unconfigured.
   The isolated test configuration uses `draft-0.1-sandbox-e2e` solely for
   synthetic Checkout acceptance; the displayed terms are still a draft and
   cannot authorize real-customer signup.
