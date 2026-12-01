@@ -14,7 +14,9 @@ only. It is not evidence of a live customer journey.
   configuration bound to the trial D1. It is deliberately disabled with no
   scheduled triggers until the isolated intake/status origins and signing
   secret have passed hosted tests. The scheduler also avoids two delivery
-  drains at each 15-minute reconciliation tick.
+  drains at each 15-minute reconciliation tick. Version
+  `4e3319e5-b2f0-4248-9195-a0c457d57f5a` is uploaded with no route or
+  scheduled target; its workers.dev address returns `404`.
 - [ ] Configure Stripe test Prices and webhook for checkout completion, subscription lifecycle, and invoice payment events. Confirm payment-method collection, 30-day trial, monthly per-technician billing, and no onboarding fee.
 - [ ] Configure separate test `NEXUS_SELF_SERVE_DELIVERY_URL` and `NEXUS_SELF_SERVE_STATUS_URL`; the latter targets the separate read-only status service. Confirm the same frozen v1 HMAC headers and status GET path.
 - [ ] Deploy the Portal test intake, status, WorkOS invitation, checked per-company runtime routing, manager onboarding panel/route, Nexus Agent actions, technician seat enforcement, and Pro work routes. The onboarding route, panel, organization-guidance action, and technician-invitation action are source-composed but not hosted/proven. Use a test WorkOS org and invitation mail sink.
