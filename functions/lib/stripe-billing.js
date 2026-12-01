@@ -8,7 +8,7 @@ export async function createStripeBillingPortalSession(env, customerId, {
     ? env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID
     : cancellationMode === "immediately"
       ? env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID : null;
-  if (typeof env.STRIPE_SECRET_KEY !== "string" || !/^sk_(?:test|live)_/.test(env.STRIPE_SECRET_KEY)
+  if (typeof env.STRIPE_SECRET_KEY !== "string" || !/^(?:sk_(?:test|live)|rk_test)_/.test(env.STRIPE_SECRET_KEY)
       || typeof env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID !== "string"
       || !/^bpc_[A-Za-z0-9]+$/.test(env.STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID)
       || typeof env.STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID !== "string"

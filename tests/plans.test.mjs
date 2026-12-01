@@ -15,7 +15,7 @@ test("plan prices remain hidden while the public trial is closed", async () => {
 
 test("enabled sandbox prices are read from Stripe and labeled sandbox", async () => {
   const original = globalThis.fetch;
-  const env = { SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: "https://preview.amohelix.example", STRIPE_SECRET_KEY: "sk_test_example",
+  const env = { SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: "https://preview.amohelix.example", STRIPE_SECRET_KEY: "rk_test_example",
     STRIPE_PRICE_ID_NEXUS_CORE: "price_Core123", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123", SIGNUP_TERMS_VERSION: "terms-v1" };
   const calls = [];
   globalThis.fetch = async (url, init) => {
@@ -45,7 +45,7 @@ test("public origin aliases cannot expose sandbox prices", async () => {
     for (const origin of ["https://amohelix.com", "https://www.amohelix.com", "https://amohelix.com."]) {
       const response = await onRequestGet({ env: {
         SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: origin,
-        STRIPE_SECRET_KEY: "sk_test_example",
+        STRIPE_SECRET_KEY: "rk_test_example",
         STRIPE_PRICE_ID_NEXUS_CORE: "price_Core123", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123",
       } });
       assert.equal(response.status, 503);

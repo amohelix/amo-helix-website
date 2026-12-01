@@ -31,7 +31,8 @@ export async function onRequestGet({ env }) {
   }
   const stripeSecret = env.STRIPE_SECRET_KEY;
   const liveKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_live_");
-  const testKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_test_");
+  const testKey = typeof stripeSecret === "string"
+    && (stripeSecret.startsWith("sk_test_") || stripeSecret.startsWith("rk_test_"));
   if (testKey) {
     try {
       const siteOrigin = new URL(env.SIGNUP_SITE_ORIGIN);

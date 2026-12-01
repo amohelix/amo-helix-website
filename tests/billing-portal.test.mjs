@@ -91,7 +91,7 @@ test("signed manager billing handoff checks Stripe binding and rejects nonce rep
   const body = { schema_version: 1, portal_reference_id: referenceId,
     stripe_customer_id: signup.stripe_customer_id, stripe_subscription_id: signup.stripe_subscription_id,
     cancellation_mode: "at_period_end", nonce, expires_at_epoch: nowEpoch + 90 };
-  const env = { NEXUS_BILLING_HANDOFF_ENABLED: "true", SIGNUP_DB: db, STRIPE_SECRET_KEY: "sk_test_example",
+  const env = { NEXUS_BILLING_HANDOFF_ENABLED: "true", SIGNUP_DB: db, STRIPE_SECRET_KEY: "rk_test_example",
     STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID: "bpc_NexusEnd123",
     STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID: "bpc_NexusNow123",
     STRIPE_PRICE_ID_NEXUS_PRO: signup.stripe_price_id,

@@ -81,7 +81,8 @@ export async function onRequestPost({ request, env }) {
   const stripeSecret = env.STRIPE_SECRET_KEY;
   const priceId = env[PLANS[plan]];
   const liveKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_live_");
-  const testKey = typeof stripeSecret === "string" && stripeSecret.startsWith("sk_test_");
+  const testKey = typeof stripeSecret === "string"
+    && (stripeSecret.startsWith("sk_test_") || stripeSecret.startsWith("rk_test_"));
   if (testKey && ["amohelix.com", "www.amohelix.com"].includes(new URL(siteOrigin).hostname.replace(/\.$/, ""))) {
     return json({ message: "Test checkout is available only in the trial preview." }, 503);
   }

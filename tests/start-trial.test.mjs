@@ -30,7 +30,7 @@ test("enabled checkout requires an explicit site origin", async () => {
 
 test("trial checkout explicitly collects a payment method and adds no onboarding fee", async () => {
   const original = globalThis.fetch;
-  const env = { SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: "https://amohelix.example", STRIPE_SECRET_KEY: "sk_test_example",
+  const env = { SELF_SERVE_SIGNUP_ENABLED: "true", SIGNUP_SITE_ORIGIN: "https://amohelix.example", STRIPE_SECRET_KEY: "rk_test_example",
     STRIPE_PRICE_ID_NEXUS_CORE: "price_Test123", SIGNUP_TERMS_VERSION: "terms-v1" };
   let checkoutParams;
   globalThis.fetch = async (_url, init) => {
