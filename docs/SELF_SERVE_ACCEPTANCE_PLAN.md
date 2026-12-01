@@ -20,6 +20,9 @@ only. It is not evidence of a live customer journey.
   written to encrypted secrets in the test Pages project and delivery Worker;
   both names were read back without exposing their values. The key ID is
   `trial-staging-v1`. Delivery and status URLs remain unconfigured.
+  The isolated test configuration uses `draft-0.1-sandbox-e2e` solely for
+  synthetic Checkout acceptance; the displayed terms are still a draft and
+  cannot authorize real-customer signup.
 - [ ] Configure Stripe test Prices and webhook for checkout completion, subscription lifecycle, and invoice payment events. Confirm payment-method collection, 30-day trial, monthly per-technician billing, and no onboarding fee.
 - [ ] Configure separate test `NEXUS_SELF_SERVE_DELIVERY_URL` and `NEXUS_SELF_SERVE_STATUS_URL`; the latter targets the separate read-only status service. Confirm the same frozen v1 HMAC headers and status GET path.
 - [ ] Deploy the Portal test intake, status, WorkOS invitation, checked per-company runtime routing, manager onboarding panel/route, Nexus Agent actions, technician seat enforcement, and Pro work routes. The onboarding route, panel, organization-guidance action, and technician-invitation action are source-composed but not hosted/proven. Use a test WorkOS org and invitation mail sink.
