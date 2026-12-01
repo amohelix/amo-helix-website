@@ -3,9 +3,9 @@ import { reconcileSubscriptions } from "../../functions/lib/subscription-reconci
 
 export default {
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil((async () => {
-      await drainDue(env);
-      if (_event.cron === "*/15 * * * *") await reconcileSubscriptions(env);
-    })());
+    if (env.SELF_SERVE_SIGNUP_ENABLED !== "true") return;
+    ctx.waitUntil(_event.cron === "*/15 * * * *"
+      ? reconcileSubscriptions(env)
+      : drainDue(env));
   },
 };

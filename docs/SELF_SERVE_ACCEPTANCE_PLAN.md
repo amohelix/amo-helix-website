@@ -10,6 +10,11 @@ only. It is not evidence of a live customer journey.
 ## Preconditions
 
 - [ ] Deploy the website candidate to a private/test Cloudflare Pages environment with migrations `0001`–`0003`, a test D1 database, scheduled delivery/reconciliation Worker, and `SELF_SERVE_SIGNUP_ENABLED=true` only in that preview.
+  The isolated delivery Worker now has a separate `amo-helix-signup-delivery-trial`
+  configuration bound to the trial D1. It is deliberately disabled with no
+  scheduled triggers until the isolated intake/status origins and signing
+  secret have passed hosted tests. The scheduler also avoids two delivery
+  drains at each 15-minute reconciliation tick.
 - [ ] Configure Stripe test Prices and webhook for checkout completion, subscription lifecycle, and invoice payment events. Confirm payment-method collection, 30-day trial, monthly per-technician billing, and no onboarding fee.
 - [ ] Configure separate test `NEXUS_SELF_SERVE_DELIVERY_URL` and `NEXUS_SELF_SERVE_STATUS_URL`; the latter targets the separate read-only status service. Confirm the same frozen v1 HMAC headers and status GET path.
 - [ ] Deploy the Portal test intake, status, WorkOS invitation, checked per-company runtime routing, manager onboarding panel/route, Nexus Agent actions, technician seat enforcement, and Pro work routes. The onboarding route, panel, organization-guidance action, and technician-invitation action are source-composed but not hosted/proven. Use a test WorkOS org and invitation mail sink.

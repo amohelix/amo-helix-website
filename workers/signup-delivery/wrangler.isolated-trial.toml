@@ -1,0 +1,14 @@
+name = "amo-helix-signup-delivery-trial"
+main = "index.js"
+compatibility_date = "2026-11-29"
+
+# Scheduled triggers remain absent until the isolated intake and status
+# services, HMAC secret, Stripe test key, and test checkout have been verified.
+
+[[d1_databases]]
+binding = "SIGNUP_DB"
+database_name = "amo-helix-trial-test"
+database_id = "88a02e26-06b8-4ae3-8941-35b8ff1f3752"
+
+[vars]
+SELF_SERVE_SIGNUP_ENABLED = "false"
