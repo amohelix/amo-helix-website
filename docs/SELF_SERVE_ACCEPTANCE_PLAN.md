@@ -12,11 +12,14 @@ only. It is not evidence of a live customer journey.
 - [ ] Deploy the website candidate to a private/test Cloudflare Pages environment with migrations `0001`–`0003`, a test D1 database, scheduled delivery/reconciliation Worker, and `SELF_SERVE_SIGNUP_ENABLED=true` only in that preview.
   The isolated delivery Worker now has a separate `amo-helix-signup-delivery-trial`
   configuration bound to the trial D1. It is deliberately disabled with no
-  scheduled triggers until the isolated intake/status origins and signing
-  secret have passed hosted tests. The scheduler also avoids two delivery
-  drains at each 15-minute reconciliation tick. Version
-  `4e3319e5-b2f0-4248-9195-a0c457d57f5a` is uploaded with no route or
-  scheduled target; its workers.dev address returns `404`.
+  scheduled triggers until the isolated intake/status origins have passed
+  hosted tests. The scheduler also avoids two delivery drains at each
+  15-minute reconciliation tick. Version
+  `7f0bebd8-99e6-48fe-a5b4-0c17a1508705` is uploaded with no route or
+  scheduled target. The same isolated Google Cloud HMAC secret version 1 was
+  written to encrypted secrets in the test Pages project and delivery Worker;
+  both names were read back without exposing their values. The key ID is
+  `trial-staging-v1`. Delivery and status URLs remain unconfigured.
 - [ ] Configure Stripe test Prices and webhook for checkout completion, subscription lifecycle, and invoice payment events. Confirm payment-method collection, 30-day trial, monthly per-technician billing, and no onboarding fee.
 - [ ] Configure separate test `NEXUS_SELF_SERVE_DELIVERY_URL` and `NEXUS_SELF_SERVE_STATUS_URL`; the latter targets the separate read-only status service. Confirm the same frozen v1 HMAC headers and status GET path.
 - [ ] Deploy the Portal test intake, status, WorkOS invitation, checked per-company runtime routing, manager onboarding panel/route, Nexus Agent actions, technician seat enforcement, and Pro work routes. The onboarding route, panel, organization-guidance action, and technician-invitation action are source-composed but not hosted/proven. Use a test WorkOS org and invitation mail sink.
@@ -97,7 +100,7 @@ Pass requires both fresh tenants to complete signup, invitation, tenant activati
 - Company Cloud SQL Client IAM and `RestrictedTenantProvisioner` (commits `611d3b3a`, `184c9953`) are source-only. No hosted activation job has run, so these pieces do not establish a created tenant database/runtime, route activation, or a successful invitation/login.
 - The manager onboarding route, Portal panel, organization-guidance action (`cc0b2513`), technician-invitation action (`e1d94a0d`), and bounded read-only setup guide (`7899c112`) are source-composed but not hosted or fresh-tenant proven. The guide answers setup/subscription navigation questions from the verified company snapshot, gates Pro controls for Core, and performs no writes; updates remain manager-confirmed. It is not a general AI manager assistant. The guidance action reuses the tenant-scoped audited knowledge command and reports complete only after the onboarding read verifies `organization_knowledge=true`. The invitation action uses the licensed, retry-safe manager invitation command; sending an invitation leaves `active_technician` pending until an onboarding check confirms an active technician. The response is `{version:1, organization_id, plan, technician_seat_limit, company_profile, access_state, runtime_state, checks}` with nine strict boolean checks. `setup_ready` is derived by the Portal UI, not returned by the API. Core company-profile save and both Agent steps are source-only; the full flow still needs hosted proof, including invitation acceptance. No separate completion receipt exists.
 - Portal technician seat enforcement (commit `09f4be37`) is source-only. Pro work workflow and cross-tenant isolation are not hosted/proven.
-- Stripe test account prices/webhooks and Cloudflare preview infrastructure have not been configured or exercised from this workspace. Live prices are unverified.
+- Stripe test Prices, the disabled test webhook, trial Pages, D1, dormant delivery Worker, and isolated signing secret are staged. Hosted Checkout, signed delivery, and onboarding remain unproven.
 - Hosted proof of organization-guidance setup, technician invitation/acceptance, remaining Agent actions, subscription management, customer terms/privacy, and cancellation/payment-failure policies remain implementation or approval gates.
 
 Keep production `SELF_SERVE_SIGNUP_ENABLED=false` and the public CTA on “Request a pilot” until every hosted acceptance case passes and legal, billing, and operations gates are approved.

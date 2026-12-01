@@ -13,3 +13,4 @@ database_id = "88a02e26-06b8-4ae3-8941-35b8ff1f3752"
 
 [vars]
 SELF_SERVE_SIGNUP_ENABLED = "false"
+NEXUS_SELF_SERVE_HMAC_KEY_ID = "trial-staging-v1"
