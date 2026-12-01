@@ -41,3 +41,17 @@ secret environment. The production Stripe webhook receives signed test events
 into the same isolated D1. Keep billing handoff disabled until its separate
 configuration and recovery flow are verified. A successful preview deployment
 does not establish customer readiness.
+
+The Pages Functions use `redirect: "manual"` for outbound Stripe, Work Portal,
+Resend, and Cloudflare Access requests, then reject non-success responses.
+Cloudflare Pages rejects `redirect: "error"` without its optional compatibility
+flag; this was verified in the preview runtime before the replacement was
+deployed. The protected preview must return live sandbox prices before any
+checkout attempt.
+
+For a controlled synthetic checkout, `workers/signup-delivery/wrangler.isolated-trial-e2e.toml`
+is the separate one-minute fallback drain configuration. Its dry run must
+show the isolated D1, exact intake URL, and no route or workers.dev target.
+Deploy it only when the downstream intake and SQL window are ready; a Stripe
+webhook acknowledgment alone means the event was saved in D1, not that the
+Work Portal company is active. Leave the public Pages signup switch off.

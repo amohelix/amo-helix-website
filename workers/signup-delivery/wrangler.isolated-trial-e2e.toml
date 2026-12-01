@@ -1,0 +1,20 @@
+name = "amo-helix-signup-delivery-trial"
+main = "index.js"
+compatibility_date = "2026-11-29"
+workers_dev = false
+
+# Apply only for the owner-only synthetic signup run. The production Pages
+# signup remains closed. Remove the trigger after the controlled run if no
+# further trial testing is scheduled.
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "SIGNUP_DB"
+database_name = "amo-helix-trial-test"
+database_id = "88a02e26-06b8-4ae3-8941-35b8ff1f3752"
+
+[vars]
+SELF_SERVE_SIGNUP_ENABLED = "true"
+NEXUS_SELF_SERVE_HMAC_KEY_ID = "trial-staging-v1"
+NEXUS_SELF_SERVE_DELIVERY_URL = "https://nexus-self-serve-intake-staging-mdybtpjvlq-uw.a.run.app/v1/platform/self-serve/events"
