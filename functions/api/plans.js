@@ -50,6 +50,13 @@ export async function onRequestGet({ env }) {
   if ((!liveKey && !testKey) || !env[PLANS.nexus_core] || !env[PLANS.nexus_pro]
       || typeof env.SIGNUP_TERMS_VERSION !== "string"
       || !TERMS_VERSION.test(env.SIGNUP_TERMS_VERSION)) {
+    console.error("trial_plans_config_unavailable", {
+      key_type_valid: liveKey || testKey,
+      core_price_configured: Boolean(env[PLANS.nexus_core]),
+      pro_price_configured: Boolean(env[PLANS.nexus_pro]),
+      terms_valid: typeof env.SIGNUP_TERMS_VERSION === "string"
+        && TERMS_VERSION.test(env.SIGNUP_TERMS_VERSION),
+    });
     return json({ message: "Current plan pricing is unavailable." }, 503);
   }
 
@@ -73,7 +80,8 @@ export async function onRequestGet({ env }) {
       }];
     }));
     return json({ plans: Object.fromEntries(records), terms_version: env.SIGNUP_TERMS_VERSION });
-  } catch {
+  } catch (error) {
+    console.error("trial_plans_lookup_unavailable", error instanceof Error ? error.message : "unknown_error");
     return json({ message: "Current plan pricing is unavailable." }, 503);
   }
 }
