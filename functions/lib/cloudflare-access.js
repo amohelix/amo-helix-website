@@ -16,7 +16,7 @@ async function jwks(domain, fetcher) {
   const now = Date.now();
   if (cachedJwks?.domain === domain && cachedJwks.expiresAt > now) return cachedJwks.keys;
   const response = await fetcher(`https://${domain}/cdn-cgi/access/certs`, {
-    redirect: "error", signal: AbortSignal.timeout(5_000),
+    redirect: "manual", signal: AbortSignal.timeout(5_000),
   });
   if (!response.ok) throw new Error("access_keys_unavailable");
   const value = await response.json();

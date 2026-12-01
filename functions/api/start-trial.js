@@ -103,7 +103,7 @@ export async function onRequestPost({ request, env }) {
   try {
     const priceResponse = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, {
       headers: { authorization: `Bearer ${stripeSecret}`, "stripe-version": STRIPE_API_VERSION },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8_000),
     });
     if (!priceResponse.ok) throw new Error("price_lookup_failed");
@@ -154,7 +154,7 @@ export async function onRequestPost({ request, env }) {
         "idempotency-key": `amo-signup-${attemptId}`,
       },
       body: params,
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(12_000),
     });
   } catch {

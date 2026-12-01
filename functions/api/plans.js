@@ -18,7 +18,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 async function getPrice(env, priceId) {
   const response = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, {
     headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error("stripe_price_unavailable");

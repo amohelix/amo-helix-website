@@ -53,7 +53,7 @@ export async function onRequestGet({ request, env }) {
   try {
     const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
       headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": "2025-03-31.basil" },
-      redirect: "error", signal: AbortSignal.timeout(8_000),
+      redirect: "manual", signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) return json({ message: "Checkout reference was not found." }, response.status === 404 ? 404 : 503);
     checkout = await response.json();
@@ -80,7 +80,7 @@ export async function onRequestGet({ request, env }) {
     const portalUrl = new URL(`${config.url}/${row.reference_id}`);
     const response = await fetch(portalUrl, {
       headers: await signedHeaders("", null, config, Math.floor(Date.now() / 1000), "GET", path),
-      redirect: "error", signal: AbortSignal.timeout(8_000),
+      redirect: "manual", signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) throw new Error("status_lookup_failed");
     const status = await response.json();

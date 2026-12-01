@@ -28,7 +28,7 @@ export async function createStripeBillingPortalSession(env, customerId, {
     method: "POST",
     headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION,
       "content-type": "application/x-www-form-urlencoded", "idempotency-key": idempotencyKey },
-    body: params, redirect: "error", signal: AbortSignal.timeout(10_000),
+    body: params, redirect: "manual", signal: AbortSignal.timeout(10_000),
   });
   const session = await response.json().catch(() => ({}));
   if (!response.ok || session.object !== "billing_portal.session"
@@ -50,7 +50,7 @@ export async function sendTransactionalEmail(env, { to, subject, text }, fetcher
   const response = await fetcher("https://api.resend.com/emails", {
     method: "POST", headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({ from: env.PILOT_REQUEST_FROM, to: [to], subject, text }),
-    redirect: "error", signal: AbortSignal.timeout(8_000),
+    redirect: "manual", signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error("email_delivery_failed");
 }

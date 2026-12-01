@@ -53,7 +53,7 @@ export async function stripeSubscription(env, subscriptionId, fetcher = fetch) {
   url.searchParams.append("expand[]", "items.data.price");
   const response = await fetcher(url, {
     headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) throw new Error("subscription_lookup_failed");

@@ -194,7 +194,7 @@ export async function deliverOne(env, messageId, { fetcher = fetch, now = Date.n
     const config = deliveryConfig(env);
     const response = await fetcher(config.url, {
       method: "POST", headers: await signedHeaders(row.message_json, messageId, config),
-      body: row.message_json, redirect: "error", signal: AbortSignal.timeout(15_000),
+      body: row.message_json, redirect: "manual", signal: AbortSignal.timeout(15_000),
     });
     status = response.status;
     if (status === 200 || status === 202) {
