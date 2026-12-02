@@ -136,6 +136,37 @@ async function signedRequest(value, secret) {
   });
 }
 
+test("signed Stripe test Checkout creates durable delivery with current subscription fields", async () => {
+  const { db, sqlite } = database();
+  const env = { SIGNUP_DB: db, STRIPE_WEBHOOK_SECRET: "whsec_test",
+    STRIPE_SECRET_KEY: "sk_test_example", STRIPE_PRICE_ID_NEXUS_PRO: "price_Pro123",
+    SIGNUP_RECOVERY_EMAIL_HMAC_SECRET_HEX: "cd".repeat(32) };
+  const checkout = { ...event, data: { object: {
+    id: "cs_test_Test123", object: "checkout.session", mode: "subscription", status: "complete",
+    client_reference_id: signup.signup_attempt_id, customer: "cus_Test123",
+    subscription: "sub_Test123", metadata: { signup_attempt_id: signup.signup_attempt_id,
+      company_name: signup.company_name, manager_name: signup.manager_name,
+      manager_email: signup.manager_email, plan: signup.plan,
+      technician_count: String(signup.technician_count),
+      terms_acceptance_version: signup.terms_acceptance_version },
+  } } };
+  const current = { id: "sub_Test123", customer: "cus_Test123", status: "trialing",
+    start_date: signup.trial_start_epoch, current_period_start: signup.trial_start_epoch,
+    trial_end: signup.trial_end_epoch, cancel_at_period_end: false, cancel_at: null,
+    pause_collection: null, items: { data: [{ quantity: signup.technician_count,
+      current_period_end: signup.current_period_end_epoch,
+      price: { id: signup.stripe_price_id, active: true, livemode: false,
+        currency: "usd", recurring: { interval: "month", interval_count: 1 } } }] } };
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(current);
+  try {
+    const request = await signedRequest(checkout, env.STRIPE_WEBHOOK_SECRET);
+    assert.equal((await onRequestPost({ request, env })).status, 200);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM portal_deliveries").get().count, 2);
+    assert.equal(JSON.parse(sqlite.prepare("SELECT message_json FROM portal_deliveries WHERE kind='signup.checkout_verified'").get().message_json).signup.trial_start_epoch, signup.trial_start_epoch);
+  } finally { globalThis.fetch = original; }
+});
+
 test("signed subscription webhook reads current Stripe state and persists change", async () => {
   const { db, sqlite } = database();
   const env = { SIGNUP_DB: db, STRIPE_WEBHOOK_SECRET: "whsec_test",

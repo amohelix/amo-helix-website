@@ -7,7 +7,7 @@ const PLANS = Object.freeze({
 });
 const STRIPE_API_VERSION = "2025-03-31.basil";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const STRIPE_ID = /^(?:evt|cs|cus|sub|price)_[A-Za-z0-9]+$/;
+const STRIPE_ID = /^(?:(?:evt|cus|sub|price)_[A-Za-z0-9]+|cs_(?:(?:test|live)_)?[A-Za-z0-9]+)$/;
 const TERMS_VERSION = /^[A-Za-z0-9._-]{1,80}$/;
 const SUBSCRIPTION_STATUSES = new Set(["incomplete", "incomplete_expired", "trialing", "active",
   "past_due", "canceled", "unpaid", "paused"]);
@@ -72,6 +72,12 @@ export function normalizedSignup(session, subscription, env) {
   const price = typeof item?.price === "object" && item.price !== null ? item.price : null;
   const priceId = price?.id;
   const periodEnd = item?.current_period_end;
+  // Current Stripe subscription responses can omit trial_start. For a fresh
+  // Checkout trial, the first billing period begins with the subscription.
+  const trialStart = Number.isSafeInteger(subscription.trial_start)
+    ? subscription.trial_start
+    : subscription.current_period_start === subscription.start_date
+      ? subscription.start_date : null;
   const pause = subscription.pause_collection;
   const pauseCollection = pause === null ? null : pause && typeof pause === "object"
     && ["keep_as_draft", "mark_uncollectible", "void"].includes(pause.behavior)
@@ -80,7 +86,8 @@ export function normalizedSignup(session, subscription, env) {
   const cancelAt = subscription.cancel_at_period_end === true ? periodEnd : subscription.cancel_at;
   const customerId = typeof session.customer === "object" && session.customer !== null ? session.customer.id : session.customer;
   const subscriptionId = typeof session.subscription === "object" && session.subscription !== null ? session.subscription.id : session.subscription;
-  if (!Object.hasOwn(PLANS, plan) || typeof metadata.signup_attempt_id !== "string" || !UUID.test(metadata.signup_attempt_id)
+  if (!Object.hasOwn(PLANS, plan) || typeof session.id !== "string" || !STRIPE_ID.test(session.id)
+      || typeof metadata.signup_attempt_id !== "string" || !UUID.test(metadata.signup_attempt_id)
       || session.client_reference_id !== metadata.signup_attempt_id
       || typeof metadata.company_name !== "string" || metadata.company_name.length < 2 || metadata.company_name.length > 200
       || typeof metadata.manager_name !== "string" || metadata.manager_name.length < 1 || metadata.manager_name.length > 100
@@ -99,9 +106,9 @@ export function normalizedSignup(session, subscription, env) {
       || pauseCollection === undefined
       || subscription.customer !== customerId
       || subscription.status !== "trialing"
-      || !Number.isSafeInteger(subscription.trial_start) || !Number.isSafeInteger(subscription.trial_end)
+      || !Number.isSafeInteger(trialStart) || !Number.isSafeInteger(subscription.trial_end)
       || periodEnd < subscription.trial_end
-      || Math.abs((subscription.trial_end - subscription.trial_start) - 30 * 24 * 60 * 60) > 300) return null;
+      || Math.abs((subscription.trial_end - trialStart) - 30 * 24 * 60 * 60) > 300) return null;
   return Object.freeze({
     signup_attempt_id: metadata.signup_attempt_id,
     company_name: metadata.company_name,
@@ -115,7 +122,7 @@ export function normalizedSignup(session, subscription, env) {
     stripe_subscription_id: subscriptionId,
     stripe_price_id: priceId,
     subscription_status: subscription.status,
-    trial_start_epoch: subscription.trial_start,
+    trial_start_epoch: trialStart,
     trial_end_epoch: subscription.trial_end,
     current_period_end_epoch: periodEnd,
     cancel_at_period_end: subscription.cancel_at_period_end,

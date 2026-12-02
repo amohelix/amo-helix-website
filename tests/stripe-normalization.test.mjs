@@ -50,6 +50,15 @@ test("legacy subscription period and malformed pause state are rejected", () => 
   }, env), null);
 });
 
+test("Stripe test Checkout session and current trial response normalize without trial_start", () => {
+  const liveSession = { ...session, id: "cs_test_Abc123" };
+  const current = { ...subscription, trial_start: undefined,
+    start_date: 1790000000, current_period_start: 1790000000 };
+  assert.equal(normalizedSignup(liveSession, current, env)?.trial_start_epoch, 1790000000);
+  assert.equal(normalizedSignup(liveSession, { ...current, start_date: 1790000001 }, env), null);
+  assert.equal(normalizedSignup({ ...liveSession, id: "cs_test_bad_id" }, current, env), null);
+});
+
 test("current subscription normalizes seats, plan, cancellation, and payment status", () => {
   const active = { ...subscription, id: "sub_Test123", status: "active",
     trial_end: null, items: { data: [{ ...subscription.items.data[0],
