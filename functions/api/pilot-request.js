@@ -48,29 +48,35 @@ const spamSignals = (lead) => {
   return { score, reasons };
 };
 
-async function checkRateLimit(env, ip) {
-  if (!env.PILOT_REQUESTS_DB || !ip) return false;
+async function verifyTurnstile(env, token, ip, hostname) {
+  if (typeof env.PILOT_TURNSTILE_SECRET_KEY !== "string"
+      || !env.PILOT_TURNSTILE_SECRET_KEY
+      || typeof token !== "string"
+      || token.length < 1
+      || token.length > 2048) return false;
   try {
-    await env.PILOT_REQUESTS_DB.prepare(
-      `CREATE TABLE IF NOT EXISTS pilot_request_rate_limits (
-        ip TEXT NOT NULL,
-        window_start TEXT NOT NULL,
-        attempts INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (ip, window_start)
-      )`
-    ).run();
-    const windowStart = new Date(Math.floor(Date.now() / 3600000) * 3600000).toISOString();
-    const row = await env.PILOT_REQUESTS_DB.prepare(
-      `SELECT attempts FROM pilot_request_rate_limits WHERE ip = ? AND window_start = ?`
-    ).bind(ip, windowStart).first();
-    return Number(row?.attempts || 0) > 5;
+    const form = new URLSearchParams({
+      secret: env.PILOT_TURNSTILE_SECRET_KEY,
+      response: token,
+    });
+    if (ip) form.set("remoteip", ip);
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: form,
+    });
+    if (!response.ok) return false;
+    const result = await response.json();
+    return result?.success === true
+      && result?.hostname === hostname
+      && result?.action === "pilot_request";
   } catch (error) {
     return false;
   }
 }
 
 async function recordRateAttempt(env, ip) {
-  if (!env.PILOT_REQUESTS_DB || !ip) return;
+  if (!env.PILOT_REQUESTS_DB || !ip) return "unavailable";
   try {
     await env.PILOT_REQUESTS_DB.prepare(
       `CREATE TABLE IF NOT EXISTS pilot_request_rate_limits (
@@ -86,8 +92,12 @@ async function recordRateAttempt(env, ip) {
        VALUES (?, ?, 1)
        ON CONFLICT(ip, window_start) DO UPDATE SET attempts = attempts + 1`
     ).bind(ip, windowStart).run();
+    const row = await env.PILOT_REQUESTS_DB.prepare(
+      `SELECT attempts FROM pilot_request_rate_limits WHERE ip = ? AND window_start = ?`
+    ).bind(ip, windowStart).first();
+    return Number(row?.attempts || 0) > 5 ? "limited" : "allowed";
   } catch (error) {
-    // Rate limiting is a protective control; a storage failure must not break the form.
+    return "unavailable";
   }
 }
 
@@ -267,34 +277,6 @@ async function sendInternalPilotEmail(env, lead) {
   });
 }
 
-async function sendRequesterConfirmationEmail(env, lead) {
-  const replyTo = clean(env.PILOT_REQUEST_TO, 254) || DEFAULT_PILOT_REQUEST_TO;
-
-  if (!env.RESEND_API_KEY || !env.PILOT_REQUEST_FROM) return false;
-
-  const subject = "AMO Helix pilot request received";
-  const text = [
-    `Hi ${lead.name},`,
-    "",
-    "We received your AMO Helix pilot request.",
-    "",
-    "What we have on file:",
-    `Company: ${lead.company}`,
-    `Workflow: ${lead.workflow}`,
-    "",
-    "We will review the workflow and follow up with the next step.",
-    "",
-    "AMO Helix",
-  ].join("\n");
-
-  return sendResendEmail(env, {
-    to: lead.email,
-    replyTo,
-    subject,
-    text,
-  });
-}
-
 async function sendFormSubmitEmail(env, lead) {
   const to = clean(env.PILOT_REQUEST_TO, 254) || DEFAULT_PILOT_REQUEST_TO;
   if (env.RESEND_API_KEY || env.PILOT_REQUEST_DISABLE_FORMSUBMIT === "true") return false;
@@ -352,8 +334,17 @@ export async function onRequestPost({ request, env }) {
     ip: clean(request.headers.get("cf-connecting-ip"), 80),
   };
 
-  await recordRateAttempt(env, lead.ip);
-  if (await checkRateLimit(env, lead.ip)) {
+  const hostname = new URL(request.url).hostname;
+  const turnstileToken = clean(body.turnstileToken, 2048);
+  if (!await verifyTurnstile(env, turnstileToken, lead.ip, hostname)) {
+    return json({ ok: false, message: "Please complete the verification and try again." }, 400);
+  }
+
+  const rateLimit = await recordRateAttempt(env, lead.ip);
+  if (rateLimit === "unavailable") {
+    return json({ ok: false, message: "The pilot form is temporarily unavailable. Please email kevin@amohelix.com." }, 503);
+  }
+  if (rateLimit === "limited") {
     return json({ ok: false, message: "Please try again later." }, 429);
   }
 
@@ -383,12 +374,6 @@ export async function onRequestPost({ request, env }) {
       deliveredByEmail = await sendInternalPilotEmail(env, lead);
     } catch (error) {
       deliveredByEmail = false;
-    }
-
-    try {
-      await sendRequesterConfirmationEmail(env, lead);
-    } catch (error) {
-      // The lead has already been saved and the internal alert remains the source of truth.
     }
 
     try {
