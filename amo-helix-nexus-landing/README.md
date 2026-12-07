@@ -110,3 +110,15 @@ Authoritative assets:
 - `assets/APPROVED-LONG-LOGO-SOURCE.jpg`: untouched approved long-logo source.
 
 Do not replace these assets without explicit approval.
+
+## Pilot form abuse protection
+
+The `/api/pilot-request` endpoint requires Cloudflare Turnstile verification
+and a `PILOT_REQUESTS_DB` D1 binding. Configure `PILOT_TURNSTILE_SITE_KEY` as a
+text variable and `PILOT_TURNSTILE_SECRET_KEY` as a secret separately for the
+Preview and Production environments, with each Turnstile widget restricted to
+the matching site hostnames. The endpoint fails closed if verification or D1
+rate-limit storage is unavailable, limits accepted submissions to five per IP
+per UTC hour, quarantines high-scoring spam without email, and sends only an
+internal alert for accepted requests. It does not send a confirmation email to
+the address submitted in the form.

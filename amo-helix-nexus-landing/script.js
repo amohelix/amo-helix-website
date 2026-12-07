@@ -82,46 +82,85 @@ const observer = new IntersectionObserver(entries => {
 
 document.querySelectorAll('.reveal').forEach(element => observer.observe(element));
 
-document.querySelector('#pilot-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const submitButton = form.querySelector('button[type="submit"]');
-  const status = form.querySelector('.form-status');
-  const originalLabel = submitButton.textContent;
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
+const pilotForm = document.querySelector('#pilot-form');
+if (pilotForm) {
+  const submitButton = pilotForm.querySelector('button[type="submit"]');
+  const status = pilotForm.querySelector('.form-status');
+  let turnstileToken = '';
+  let widgetId = null;
+  let isSending = false;
 
-  status.classList.remove('error', 'success');
-  status.textContent = 'Sending your pilot request...';
-  submitButton.disabled = true;
-  submitButton.textContent = 'Sending request';
+  const setFormStatus = (message, kind = '') => {
+    status.classList.remove('error', 'success');
+    if (kind) status.classList.add(kind);
+    status.textContent = message;
+  };
 
-  fetch(form.action, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...payload,
-      page: window.location.href
-    })
-  })
+  const setChallengeState = token => {
+    turnstileToken = token || '';
+    submitButton.disabled = !turnstileToken || isSending;
+    submitButton.textContent = turnstileToken ? 'Request a pilot conversation' : 'Complete verification to continue';
+  };
+
+  fetch('/api/pilot-config', { cache: 'no-store' })
     .then(async response => {
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok) {
-        throw new Error(result.message || 'We could not send the request. Please try again.');
-      }
+      if (!response.ok) throw new Error('Pilot request verification is unavailable. Please email kevin@amohelix.com.');
+      const config = await response.json();
+      if (!config.enabled || !config.siteKey) throw new Error('Pilot request verification is not configured. Please email kevin@amohelix.com.');
+      return config;
+    })
+    .then(config => new Promise((resolve, reject) => {
+      const render = () => {
+        if (!window.turnstile) return reject(new Error('Could not load the verification service. Please email kevin@amohelix.com.'));
+        widgetId = window.turnstile.render('#pilot-turnstile', {
+          sitekey: config.siteKey,
+          action: 'pilot_request',
+          callback: token => setChallengeState(token),
+          'expired-callback': () => setChallengeState(''),
+          'error-callback': () => {
+            setChallengeState('');
+            setFormStatus('Verification failed to load. Please refresh or email kevin@amohelix.com.', 'error');
+          },
+        });
+        resolve();
+      };
+      if (window.turnstile) return render();
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = render;
+      script.onerror = () => reject(new Error('Could not load the verification service. Please email kevin@amohelix.com.'));
+      document.head.append(script);
+    }))
+    .catch(error => setFormStatus(error.message, 'error'));
 
-      status.classList.add('success');
-      status.textContent = 'Request received. We will review it and follow up.';
-      form.reset();
-    })
-    .catch(error => {
-      status.classList.add('error');
-      status.textContent = error.message || 'We could not send the request. Please try again.';
-    })
-    .finally(() => {
-      submitButton.disabled = false;
-      submitButton.textContent = originalLabel;
-    });
-});
+  pilotForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!turnstileToken || isSending) return;
+    const payload = Object.fromEntries(new FormData(pilotForm).entries());
+    isSending = true;
+    submitButton.disabled = true;
+    submitButton.textContent = 'Sending request';
+    setFormStatus('Sending your pilot request…');
+    try {
+      const response = await fetch(pilotForm.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, turnstileToken, page: window.location.href }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.message || 'We could not send the request. Please try again.');
+      setFormStatus('Request received. We will review it and follow up.', 'success');
+      pilotForm.reset();
+    } catch (error) {
+      setFormStatus(error.message || 'We could not send the request. Please try again.', 'error');
+    } finally {
+      isSending = false;
+      if (widgetId !== null && window.turnstile) window.turnstile.reset(widgetId);
+      setChallengeState('');
+    }
+  });
+}
 
 document.querySelector('#year').textContent = new Date().getFullYear();
