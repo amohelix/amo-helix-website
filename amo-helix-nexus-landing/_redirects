@@ -1,3 +1,6 @@
 /privacy/ /privacy 301
 /privacy-policy /privacy 301
 /privacy-policy/ /privacy 301
+/founding-pilot /#pilot 301
+/founding-pilot/ /#pilot 301
+/founding-pilot/* /#pilot 301

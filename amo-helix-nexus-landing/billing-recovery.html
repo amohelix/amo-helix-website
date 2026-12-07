@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+  <title>Billing recovery | AMO Helix</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="signup-page">
+  <a class="skip-link" href="#main">Skip to billing recovery</a>
+  <header class="site-header"><div class="shell nav-shell"><a class="brand brand-lockup" href="/" aria-label="AMO Helix home"><img src="/assets/amo-helix-approved-long-logo-v4.png" alt="AMO Helix"></a><nav class="site-nav"><a href="/">Home</a><a href="/signup-privacy.html">Privacy</a></nav></div></header>
+  <main id="main" class="signup-main"><section class="shell signup-success">
+    <p class="eyebrow">BILLING RECOVERY</p>
+    <h1>Manage billing without Portal access</h1>
+    <p class="hero-lede">Enter the manager email used for Nexus signup. If it matches a subscription, we’ll email a one-time verification code. After you verify, we’ll email a secure Stripe billing link.</p>
+    <p class="legal-draft-banner">The self-service recovery flow is being prepared and is not active yet. For help now, contact <a href="mailto:kevin@amohelix.com">kevin@amohelix.com</a>.</p>
+    <form id="recovery-form" class="signup-form" novalidate>
+      <label class="signup-field"><span>Manager email</span><input id="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" required></label>
+      <button class="button button-primary signup-submit" id="request-code" type="button">Email a verification code</button>
+      <label class="signup-field" id="code-row" hidden><span>8-digit verification code</span><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8"></label>
+      <button class="button button-primary signup-submit" id="verify-code" type="button" hidden>Verify and email billing link</button>
+      <p id="recovery-status" class="signup-status" role="status" aria-live="polite"></p>
+    </form>
+    <p class="signup-success-note">This flow does not display a subscription link on this page. Check your email after completing verification. The email link expires shortly.</p>
+  </section></main>
+  <footer class="signup-footer"><div class="shell"><a href="/">AMO Helix</a><span>·</span><a href="/signup-privacy.html">Privacy</a><span>·</span><a href="/subscription-terms.html">Subscription terms</a><span>·</span><a href="mailto:kevin@amohelix.com">Contact</a></div></footer>
+  <script>
+    (()=>{
+      const email=document.querySelector('#email');
+      const code=document.querySelector('#code');
+      const status=document.querySelector('#recovery-status');
+      const requestButton=document.querySelector('#request-code');
+      const verifyButton=document.querySelector('#verify-code');
+      let challengeId=null;
+      const done=new URLSearchParams(location.search).get('done')==='1';
+      if(done)status.textContent='You returned from Stripe. You can close this page.';
+      requestButton.addEventListener('click',async()=>{
+        if(!email.reportValidity())return;
+        requestButton.disabled=true;status.textContent='Requesting verification…';
+        try{
+          const response=await fetch('/api/billing/recovery/request',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({email:email.value})});
+          const result=await response.json();if(!response.ok)throw new Error(result.message||'Recovery is unavailable.');
+          challengeId=result.challenge_id;
+          document.querySelector('#code-row').hidden=false;verifyButton.hidden=false;
+          status.textContent=result.message;
+        }catch(error){status.textContent=error.message;}
+        finally{requestButton.disabled=false;}
+      });
+      verifyButton.addEventListener('click',async()=>{
+        if(!email.reportValidity()||!/^\d{8}$/.test(code.value)){
+          status.textContent='Enter the eight-digit code from your email.';return;
+        }
+        verifyButton.disabled=true;status.textContent='Verifying code…';
+        try{
+          if(!challengeId)throw new Error('Request a new verification code first.');
+          const response=await fetch('/api/billing/recovery/verify',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({email:email.value,code:code.value,challenge_id:challengeId})});
+          const result=await response.json();if(!response.ok)throw new Error(result.message||'Code could not be verified.');
+          status.textContent=result.message;
+          challengeId=null;code.value='';
+        }catch(error){status.textContent=error.message;}
+        finally{verifyButton.disabled=false;}
+      });
+    })();
+  </script>
+</body>
+</html>

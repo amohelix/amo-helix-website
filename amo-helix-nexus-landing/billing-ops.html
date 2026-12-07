@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Signup delivery operations | AMO Helix</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .ops-shell { width: min(1040px, calc(100% - 32px)); margin: 48px auto; }
+    .ops-header { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 24px; }
+    .ops-header h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.8rem); }
+    .ops-header p, .ops-help { color: var(--muted); }
+    .ops-refresh { min-height: 44px; padding: 10px 16px; border: 1px solid #547292; border-radius: 9px; color: white; background: #12355b; font: inherit; font-weight: 700; cursor: pointer; }
+    .ops-status { min-height: 26px; margin: 12px 0; }
+    .ops-table-wrap { overflow-x: auto; border: 1px solid #29425f; border-radius: 12px; }
+    .ops-table { width: 100%; border-collapse: collapse; background: #0b1729; text-align: left; }
+    .ops-table th, .ops-table td { padding: 14px; border-bottom: 1px solid #29425f; vertical-align: top; }
+    .ops-table th { color: #d8e5f5; font-size: .875rem; }
+    .ops-table td { color: #e7eef8; }
+    .ops-id { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; }
+    .ops-error { color: #ffcf9a; }
+    .ops-retry { min-height: 40px; padding: 8px 12px; border: 1px solid #527ba6; border-radius: 8px; background: #1368e8; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+    .ops-retry:disabled, .ops-refresh:disabled { opacity: .55; cursor: wait; }
+    @media (max-width: 700px) { .ops-header { align-items: start; flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <main class="ops-shell">
+    <header class="ops-header">
+      <div>
+        <p class="eyebrow">Internal tools</p>
+        <h1>Signup delivery queue</h1>
+        <p>Inspect failed and overdue website-to-Portal deliveries. Retry only after fixing the reported cause.</p>
+      </div>
+      <button class="ops-refresh" id="refresh" type="button">Refresh queue</button>
+    </header>
+    <p class="ops-help">This page requires the AMO Helix Cloudflare Access operator policy.</p>
+    <p class="ops-status" id="status" role="status" aria-live="polite"></p>
+    <div class="ops-table-wrap">
+      <table class="ops-table">
+        <thead><tr><th>Delivery</th><th>State</th><th>Attempts</th><th>Last result</th><th>Received</th><th>Action</th></tr></thead>
+        <tbody id="deliveries"><tr><td colspan="6">Loading queue…</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+  <script>
+    const status=document.querySelector('#status');
+    const body=document.querySelector('#deliveries');
+    const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    async function loadQueue(){
+      document.querySelector('#refresh').disabled=true;
+      status.textContent='Loading queue…';
+      try{
+        const response=await fetch('/api/operator/deliveries',{credentials:'same-origin',cache:'no-store'});
+        if(!response.ok)throw new Error(response.status===401?'Operator sign-in is required.':'Queue is temporarily unavailable.');
+        const result=await response.json();
+        const rows=result.deliveries||[];
+        body.innerHTML=rows.length?rows.map(row=>`<tr><td><span class="ops-id">${escapeHtml(row.message_id)}</span><br>${escapeHtml(row.kind)}<br>Stripe event <span class="ops-id">${escapeHtml(row.stripe_event_id)}</span><br>Portal reference <span class="ops-id">${escapeHtml(row.portal_reference||'—')}</span></td><td>${escapeHtml(row.state)}</td><td>${escapeHtml(row.attempts)}</td><td class="ops-error">${escapeHtml(row.last_error||'Retry scheduled')}</td><td>${new Date(row.created_at_ms).toLocaleString()}</td><td>${row.state==='rejected'?`<button class="ops-retry" data-id="${escapeHtml(row.message_id)}" type="button">Retry after fix</button>`:'Waiting for retry'}</td></tr>`).join(''):'<tr><td colspan="6">No failed or overdue deliveries.</td></tr>';
+        status.textContent=`${rows.length} delivery${rows.length===1?'':'ies'} shown.`;
+      }catch(error){body.innerHTML='<tr><td colspan="6">Queue unavailable.</td></tr>';status.textContent=error.message;}
+      finally{document.querySelector('#refresh').disabled=false;}
+    }
+    body.addEventListener('click',async event=>{
+      const button=event.target.closest('[data-id]');
+      if(!button)return;
+      button.disabled=true;
+      status.textContent='Recording retry…';
+      try{
+        const response=await fetch('/api/operator/retry',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({message_id:button.dataset.id})});
+        const result=await response.json();
+        if(!response.ok)throw new Error(result.message||'Retry could not be recorded.');
+        status.textContent=`Retry queued and audit record ${result.audit_id} saved.`;
+        await loadQueue();
+      }catch(error){status.textContent=error.message;button.disabled=false;}
+    });
+    document.querySelector('#refresh').addEventListener('click',loadQueue);
+    loadQueue();
+  </script>
+</body>
+</html>

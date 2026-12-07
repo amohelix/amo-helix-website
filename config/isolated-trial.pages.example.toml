@@ -1,0 +1,40 @@
+# Copy to the repository root as wrangler.toml for the isolated test project.
+# Do not place Stripe or HMAC secrets in this file.
+name = "amo-helix-trial-test"
+pages_build_output_dir = "./amo-helix-nexus-landing"
+compatibility_date = "2026-11-29"
+
+[[d1_databases]]
+binding = "SIGNUP_DB"
+database_name = "amo-helix-trial-test"
+database_id = "88a02e26-06b8-4ae3-8941-35b8ff1f3752"
+
+[vars]
+SELF_SERVE_SIGNUP_ENABLED = "false"
+NEXUS_BILLING_HANDOFF_ENABLED = "false"
+SIGNUP_SITE_ORIGIN = "https://amo-helix-trial-test.pages.dev"
+SIGNUP_WORK_PORTAL_URL = "https://work-trial.amohelix.com/"
+NEXUS_SELF_SERVE_DELIVERY_URL = "https://nexus-self-serve-intake-staging-mdybtpjvlq-uw.a.run.app/v1/platform/self-serve/events"
+NEXUS_SELF_SERVE_STATUS_URL = "https://nexus-self-serve-status-staging-mdybtpjvlq-uw.a.run.app/v1/platform/self-serve/signups"
+SIGNUP_TERMS_VERSION = "draft-0.1-sandbox-e2e"
+STRIPE_PRICE_ID_NEXUS_CORE = "price_1UZD8vA0WFdMhxJpfliuDXX4"
+STRIPE_PRICE_ID_NEXUS_PRO = "price_1UZD97A0WFdMhxJpXpsHYV85"
+
+# This branch is protected by the project preview Access policy. The public
+# production Pages domain keeps the switches above disabled.
+[env.preview.vars]
+SELF_SERVE_SIGNUP_ENABLED = "true"
+NEXUS_BILLING_HANDOFF_ENABLED = "false"
+NEXUS_SELF_SERVE_HMAC_KEY_ID = "trial-staging-v1"
+SIGNUP_SITE_ORIGIN = "https://trial-e2e.amo-helix-trial-test.pages.dev"
+SIGNUP_WORK_PORTAL_URL = "https://work-trial.amohelix.com/"
+NEXUS_SELF_SERVE_DELIVERY_URL = "https://nexus-self-serve-intake-staging-mdybtpjvlq-uw.a.run.app/v1/platform/self-serve/events"
+NEXUS_SELF_SERVE_STATUS_URL = "https://nexus-self-serve-status-staging-mdybtpjvlq-uw.a.run.app/v1/platform/self-serve/signups"
+SIGNUP_TERMS_VERSION = "draft-0.1-sandbox-e2e"
+STRIPE_PRICE_ID_NEXUS_CORE = "price_1UZD8vA0WFdMhxJpfliuDXX4"
+STRIPE_PRICE_ID_NEXUS_PRO = "price_1UZD97A0WFdMhxJpXpsHYV85"
+
+[[env.preview.d1_databases]]
+binding = "SIGNUP_DB"
+database_name = "amo-helix-trial-test"
+database_id = "88a02e26-06b8-4ae3-8941-35b8ff1f3752"

@@ -36,6 +36,38 @@ const demoWindow = document.querySelector('.demo-window');
 const demoButton = document.querySelector('.mic-button');
 const demoLabel = document.querySelector('.mic-label');
 
+if (document.querySelector('[data-plan-price]')) {
+  fetch('/api/plans', { credentials: 'same-origin', cache: 'no-store' })
+    .then(async response => {
+      if (!response.ok) throw new Error('pricing_unavailable');
+      return response.json();
+    })
+    .then(result => {
+      const plans = result.plans || {};
+      if (plans.nexus_core?.mode !== 'live' || plans.nexus_pro?.mode !== 'live') return;
+      for (const [plan, details] of Object.entries(result.plans || {})) {
+        document.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element => {
+          element.textContent = `${details.mode === 'sandbox' ? 'Sandbox: ' : ''}${new Intl.NumberFormat('en-US', {
+            style: 'currency', currency: details.currency.toUpperCase(), maximumFractionDigits: 2
+          }).format(details.unit_amount / 100)}`;
+          element.setAttribute('aria-label', `${details.mode === 'sandbox' ? 'Sandbox' : 'Current'} price`);
+        });
+      }
+      document.querySelectorAll('[data-trial-cta]').forEach(link => {
+        link.setAttribute('href', link.dataset.trialHref);
+        link.textContent = link.dataset.trialLabel;
+      });
+      document.querySelectorAll('[data-trial-only]').forEach(element => {
+        element.hidden = false;
+      });
+    })
+    .catch(() => {
+      document.querySelectorAll('[data-plan-price]').forEach(element => {
+        element.textContent = 'Price unavailable';
+      });
+    });
+}
+
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 16));
 
 navToggle.addEventListener('click', () => {
@@ -71,6 +103,87 @@ document.querySelectorAll('[data-industry]').forEach(button => {
   });
 });
 
+const pilotForm = document.querySelector('#pilot-form');
+if (pilotForm) {
+  const submitButton = pilotForm.querySelector('button[type="submit"]');
+  const status = pilotForm.querySelector('.form-status');
+  let turnstileToken = '';
+  let widgetId = null;
+  let isSending = false;
+
+  const setFormStatus = (message, kind = '') => {
+    status.classList.remove('error', 'success');
+    if (kind) status.classList.add(kind);
+    status.textContent = message;
+  };
+
+  const setChallengeState = token => {
+    turnstileToken = token || '';
+    submitButton.disabled = !turnstileToken || isSending;
+    submitButton.textContent = turnstileToken ? 'Request a pilot conversation' : 'Complete verification to continue';
+  };
+
+  fetch('/api/pilot-config', { cache: 'no-store' })
+    .then(async response => {
+      if (!response.ok) throw new Error('Pilot request verification is unavailable. Please email kevin@amohelix.com.');
+      const config = await response.json();
+      if (!config.enabled || !config.siteKey) throw new Error('Pilot request verification is not configured. Please email kevin@amohelix.com.');
+      return config;
+    })
+    .then(config => new Promise((resolve, reject) => {
+      const render = () => {
+        if (!window.turnstile) return reject(new Error('Could not load the verification service. Please email kevin@amohelix.com.'));
+        widgetId = window.turnstile.render('#pilot-turnstile', {
+          sitekey: config.siteKey,
+          action: 'pilot_request',
+          callback: token => setChallengeState(token),
+          'expired-callback': () => setChallengeState(''),
+          'error-callback': () => {
+            setChallengeState('');
+            setFormStatus('Verification failed to load. Please refresh or email kevin@amohelix.com.', 'error');
+          },
+        });
+        resolve();
+      };
+      if (window.turnstile) return render();
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = render;
+      script.onerror = () => reject(new Error('Could not load the verification service. Please email kevin@amohelix.com.'));
+      document.head.append(script);
+    }))
+    .catch(error => setFormStatus(error.message, 'error'));
+
+  pilotForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!turnstileToken || isSending) return;
+    const payload = Object.fromEntries(new FormData(pilotForm).entries());
+    isSending = true;
+    submitButton.disabled = true;
+    submitButton.textContent = 'Sending request';
+    setFormStatus('Sending your pilot request…');
+    try {
+      const response = await fetch(pilotForm.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, turnstileToken, page: window.location.href }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.message || 'We could not send the request. Please try again.');
+      setFormStatus('Request received. We will review it and follow up.', 'success');
+      pilotForm.reset();
+    } catch (error) {
+      setFormStatus(error.message || 'We could not send the request. Please try again.', 'error');
+    } finally {
+      isSending = false;
+      if (widgetId !== null && window.turnstile) window.turnstile.reset(widgetId);
+      setChallengeState('');
+    }
+  });
+}
+
 const observer = new IntersectionObserver(entries => {
   entries.forEach(entry => {
     if (entry.isIntersecting) {
@@ -82,46 +195,5 @@ const observer = new IntersectionObserver(entries => {
 
 document.querySelectorAll('.reveal').forEach(element => observer.observe(element));
 
-document.querySelector('#pilot-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const submitButton = form.querySelector('button[type="submit"]');
-  const status = form.querySelector('.form-status');
-  const originalLabel = submitButton.textContent;
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
-
-  status.classList.remove('error', 'success');
-  status.textContent = 'Sending your pilot request...';
-  submitButton.disabled = true;
-  submitButton.textContent = 'Sending request';
-
-  fetch(form.action, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...payload,
-      page: window.location.href
-    })
-  })
-    .then(async response => {
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok) {
-        throw new Error(result.message || 'We could not send the request. Please try again.');
-      }
-
-      status.classList.add('success');
-      status.textContent = 'Request received. We will review it and follow up.';
-      form.reset();
-    })
-    .catch(error => {
-      status.classList.add('error');
-      status.textContent = error.message || 'We could not send the request. Please try again.';
-    })
-    .finally(() => {
-      submitButton.disabled = false;
-      submitButton.textContent = originalLabel;
-    });
-});
-
-document.querySelector('#year').textContent = new Date().getFullYear();
+const year = document.querySelector('#year');
+if (year) year.textContent = new Date().getFullYear();

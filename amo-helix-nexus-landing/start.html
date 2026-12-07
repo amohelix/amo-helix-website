@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#050810" />
+  <meta name="description" content="Start your 30-day Nexus trial. Choose a plan, set technician seats, and complete secure Stripe checkout." />
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/amo-helix-approved-icon-v4-64.png" />
+  <link rel="stylesheet" href="/styles.css?v=self-service-2" />
+  <title>Start your Nexus free trial | AMO Helix</title>
+</head>
+<body class="signup-page">
+  <a class="skip-link" href="#signup">Skip to signup</a>
+  <header class="site-header">
+    <div class="shell nav-shell">
+      <a class="brand brand-lockup" href="/" aria-label="AMO Helix home"><img src="/assets/amo-helix-approved-long-logo-v4.png" alt="AMO Helix" /></a>
+      <nav class="site-nav" aria-label="Primary navigation"><a href="/#plans">Plans</a><a href="/signup-privacy.html">Privacy</a></nav>
+    </div>
+  </header>
+  <main id="signup" class="signup-main">
+    <div class="shell signup-layout">
+      <section class="signup-intro">
+        <p class="eyebrow"><span></span> NEXUS TRIAL</p>
+        <h1>Set up your field team.</h1>
+        <p class="hero-lede">Choose your plan and technician seats, add your company and manager details, and complete secure Stripe checkout. Nexus will verify and activate your company workspace before you continue in the Work Portal.</p>
+        <p id="trial-availability" class="legal-draft-banner" role="status" aria-live="polite">Checking trial availability…</p>
+        <ol class="signup-steps" aria-label="Signup steps">
+          <li><strong>Choose your plan</strong><span>Set technician seats for Core or Pro.</span></li>
+          <li><strong>Complete Stripe checkout</strong><span>Start a 30-day trial with monthly billing afterward.</span></li>
+          <li><strong>Wait for workspace activation</strong><span>After Nexus confirms your company workspace is ready, the manager can accept a Work Portal invitation and continue setup with Nexus Agent.</span></li>
+        </ol>
+      </section>
+      <section class="signup-card" aria-labelledby="signup-title">
+        <h2 id="signup-title">Create your trial</h2>
+        <p class="signup-card-intro">A payment method will be required. The 30-day trial starts when checkout completes; monthly billing begins after the trial at the price and seat count shown by Stripe. No onboarding fee.</p>
+        <form id="trial-form" novalidate>
+          <fieldset>
+            <legend>Choose your plan</legend>
+            <div class="signup-plan-options">
+              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_core" required><span><strong>Nexus Core</strong><small>Company knowledge and Nexus Talk</small><small data-plan-price="nexus_core">Price unavailable</small></span></label>
+              <label class="signup-plan-option"><input type="radio" name="plan" value="nexus_pro"><span><strong>Nexus Pro</strong><small>Core plus the field-work lifecycle</small><small data-plan-price="nexus_pro">Price unavailable</small></span></label>
+            </div>
+          </fieldset>
+          <label class="signup-field"><span>Number of field technicians</span><input id="technicians" name="technicians" type="number" min="1" max="99" step="1" value="1" required inputmode="numeric"><small>Set the number of field technicians to include in your plan.</small></label>
+          <div class="signup-total" aria-live="polite"><span>Monthly after the 30-day trial</span><strong id="monthly-total">Choose a plan</strong></div>
+          <div class="signup-divider"></div>
+          <label class="signup-field"><span>Company name</span><input name="company_name" type="text" maxlength="200" autocomplete="organization" required></label>
+          <label class="signup-field"><span>Manager name</span><input name="manager_name" type="text" maxlength="100" autocomplete="name" required></label>
+          <label class="signup-field"><span>Manager work email</span><input name="manager_email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" required></label>
+          <label class="signup-consent"><input name="terms_accepted" type="checkbox" required><span>I’m authorized to start this subscription and have reviewed the <a href="/subscription-terms.html">subscription terms</a> <small id="signup-terms-version"></small>. Stripe will show the 30-day trial, monthly amount, and payment method before I complete checkout.</span></label>
+          <button class="button button-primary signup-submit" type="submit">Continue to secure checkout</button>
+          <p id="signup-status" class="signup-status" role="status" aria-live="polite"></p>
+          <p class="signup-privacy">Your details are used to set up the workspace and send the manager invitation. Read the <a href="/signup-privacy.html">customer privacy notice</a>.</p>
+        </form>
+      </section>
+    </div>
+  </main>
+  <footer class="signup-footer"><div class="shell"><a href="/">AMO Helix</a><span>·</span><a href="/signup-privacy.html">Privacy</a><span>·</span><a href="/subscription-terms.html">Subscription terms</a><span>·</span><a href="/billing-recovery.html">Billing recovery</a><span>·</span><a href="mailto:kevin@amohelix.com">Contact</a></div></footer>
+  <script>
+    const form=document.querySelector('#trial-form');
+    const status=document.querySelector('#signup-status');
+    const availability=document.querySelector('#trial-availability');
+    const total=document.querySelector('#monthly-total');
+    const seats=document.querySelector('#technicians');
+    let prices=null;
+    let termsVersion=null;
+    const termsLabel=document.querySelector('#signup-terms-version');
+    const submitButton=form.querySelector('button[type="submit"]');
+    submitButton.disabled=true;
+    const params=new URLSearchParams(location.search);
+    const initialPlan=params.get('plan');
+    if(params.get('checkout')==='cancelled'){
+      try{sessionStorage.removeItem('nexus-signup-attempt');}catch{}
+    }
+    if(initialPlan==='nexus_core'||initialPlan==='nexus_pro'){
+      const option=form.querySelector(`input[name="plan"][value="${initialPlan}"]`);
+      if(option)option.checked=true;
+    }
+    if(params.get('checkout')==='cancelled'){
+      status.textContent='Checkout was canceled. No subscription was started. Your plan selection is still here.';
+    }
+    function money(amount,currency){return new Intl.NumberFormat('en-US',{style:'currency',currency:currency.toUpperCase(),maximumFractionDigits:2}).format(amount/100)}
+    function updateTotal(){
+      const plan=form.querySelector('input[name="plan"]:checked')?.value;
+      const quantity=Number(seats.value);
+      if(!plan||!Number.isInteger(quantity)||quantity<1||!prices?.[plan]){total.textContent=plan?'Price unavailable':'Choose a plan';return}
+      const price=prices[plan];
+      total.textContent=`${price.mode==='sandbox'?'Sandbox · ':''}${money(price.unit_amount*quantity,price.currency)} / month`;
+    }
+    form.addEventListener('change',updateTotal);
+    form.addEventListener('input',updateTotal);
+    fetch('/api/plans',{credentials:'same-origin',cache:'no-store'})
+      .then(async response=>{if(!response.ok)throw new Error('Pricing is temporarily unavailable. Please contact AMO Helix.');return response.json()})
+      .then(result=>{
+        if(typeof result.terms_version!=='string'||!/^[A-Za-z0-9._-]{1,80}$/.test(result.terms_version))throw new Error('Subscription terms are unavailable. Please try again later.');
+        const quoted=result.plans;
+        if(!quoted||typeof quoted!=='object'||!['nexus_core','nexus_pro'].every(plan=>{
+          const price=quoted[plan];
+          return price&&/^price_[A-Za-z0-9]+$/.test(price.price_id)
+            &&Number.isSafeInteger(price.unit_amount)&&price.unit_amount>0
+            &&price.currency==='usd'&&price.interval==='month'&&price.interval_count===1
+            &&(price.mode==='sandbox'||price.mode==='live');
+        }))throw new Error('Pricing is temporarily unavailable. Please try again later.');
+        termsVersion=result.terms_version;
+        termsLabel.textContent=`(version ${termsVersion})`;
+        prices=quoted;
+        for(const [plan,price] of Object.entries(prices)){
+          form.querySelectorAll(`[data-plan-price="${plan}"]`).forEach(element=>{
+            element.textContent=`${price.mode==='sandbox'?'Sandbox price: ':''}${money(price.unit_amount,price.currency)} per technician / month`;
+          });
+        }
+        if(prices.nexus_core&&prices.nexus_pro&&termsVersion)submitButton.disabled=false;
+        if(Object.values(prices).some(price=>price.mode==='sandbox')){
+          availability.textContent='Sandbox preview. Live customer signup is not open.';
+        }else{
+          availability.hidden=true;
+        }
+        updateTotal();
+      })
+      .catch(error=>{
+        availability.textContent=error instanceof Error?error.message:'Pricing is temporarily unavailable. Please contact AMO Helix.';
+        updateTotal();
+      });
+    updateTotal();
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      status.className='signup-status';
+      if(!form.reportValidity())return;
+      const plan=form.querySelector('input[name="plan"]:checked')?.value;
+      const payload=Object.fromEntries(new FormData(form).entries());
+      payload.plan=plan;
+      payload.technicians=Number(payload.technicians);
+      payload.terms_accepted=payload.terms_accepted==='on';
+      payload.terms_version=termsVersion;
+      const displayedPrice=prices?.[plan];
+      if(!displayedPrice){status.classList.add('error');status.textContent='Pricing is temporarily unavailable. Refresh this page and try again.';return;}
+      payload.quoted_price_id=displayedPrice.price_id;
+      payload.quoted_unit_amount=displayedPrice.unit_amount;
+      const attemptIdentity=JSON.stringify([payload.plan,payload.technicians,payload.company_name.trim(),payload.manager_name.trim(),payload.manager_email.trim().toLowerCase(),termsVersion,displayedPrice.price_id,displayedPrice.unit_amount]);
+      let savedAttempt=null;
+      try{savedAttempt=JSON.parse(sessionStorage.getItem('nexus-signup-attempt')||'null');}catch{try{sessionStorage.removeItem('nexus-signup-attempt');}catch{}}
+      payload.signup_attempt_id=savedAttempt?.identity===attemptIdentity?savedAttempt.id:crypto.randomUUID();
+      try{sessionStorage.setItem('nexus-signup-attempt',JSON.stringify({identity:attemptIdentity,id:payload.signup_attempt_id}));}catch{}
+      const button=submitButton;
+      button.disabled=true;
+      button.textContent='Preparing secure checkout…';
+      status.textContent='';
+      try{
+        const response=await fetch('/api/start-trial',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),credentials:'same-origin',redirect:'error'});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok||typeof result.checkout_url!=='string')throw new Error(result.message||'Checkout could not be started. Please try again.');
+        location.assign(result.checkout_url);
+      }catch(error){
+        status.classList.add('error');
+        status.textContent=error instanceof Error?error.message:'Checkout could not be started. Please try again.';
+        button.disabled=false;
+        button.textContent='Continue to secure checkout';
+      }
+    });
+  </script>
+</body>
+</html>
