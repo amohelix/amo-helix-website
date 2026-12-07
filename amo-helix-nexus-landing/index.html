@@ -361,7 +361,8 @@
           <label><span>Role</span><input type="text" name="role" placeholder="Operations, service, IT, leadership" autocomplete="organization-title" /></label>
           <label class="full-field"><span>What workflow should Nexus improve?</span><textarea name="workflow" rows="3" placeholder="Service visits, delivery exceptions, patient rounds, equipment handoffs…" required></textarea></label>
           <label class="bot-field" aria-hidden="true"><span>Website</span><input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
-          <button class="button button-primary full-field" type="submit">Request a pilot conversation</button>
+          <div class="turnstile-slot full-field" id="pilot-turnstile"></div>
+          <button class="button button-primary full-field" type="submit" disabled>Complete verification to continue</button>
           <p class="form-status full-field" role="status" aria-live="polite"></p>
         </form>
       </div>
@@ -382,6 +383,6 @@
     </div>
   </footer>
 
-  <script src="script.js?v=20260811e"></script>
+  <script src="script.js?v=20261207a"></script>
 </body>
 </html>

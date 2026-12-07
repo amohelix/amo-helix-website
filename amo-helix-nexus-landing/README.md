@@ -121,6 +121,19 @@ and header compatibility; it does not prove the Portal endpoint is deployed.
 
 The older pilot-request API and private request inbox are retained for access to historical inquiries. They are not linked from the public customer journey.
 
+### Pilot form abuse protection
+
+The retained `/api/pilot-request` endpoint sends internal notifications. Before
+enabling it, configure Cloudflare Turnstile for the exact site hostnames and set
+`PILOT_TURNSTILE_SITE_KEY` (public Pages variable) and
+`PILOT_TURNSTILE_SECRET_KEY` (Pages secret). Bind a dedicated D1 database as
+`PILOT_REQUESTS_DB`; it is required for the five-submissions-per-IP-per-UTC-hour
+limit and lead storage. The endpoint fails closed when verification or rate-limit
+storage is unavailable. It sends no confirmation email to the submitter and
+quarantines high-scoring spam without sending notifications. These controls are
+source changes only until configured and deployed in the Cloudflare Pages
+project.
+
 ### Launch gates
 
 - Confirm approved live monthly prices and create matching Stripe live Prices; keep test and live configuration separate. The currently documented `$29`/`$49` prices are sandbox values only.

@@ -326,6 +326,7 @@ blockquote { margin: 18px 34px 28px; font-size: 1.1rem; line-height: 1.7; color:
 .pilot-form input:focus, .pilot-form textarea:focus { border-color: rgba(34,197,255,.55); box-shadow: 0 0 0 3px rgba(34,197,255,.08); }
 .full-field { grid-column: 1 / -1; }
 .bot-field { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.turnstile-slot { min-height: 66px; }
 .pilot-form button[disabled] { opacity: .68; cursor: wait; transform: none; }
 .form-status { margin: 0; font-size: .8rem; color: #8fa0b6; min-height: 1.2em; }
 .form-status.success { color: #9fcef5; }

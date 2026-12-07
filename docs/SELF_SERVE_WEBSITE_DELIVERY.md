@@ -43,6 +43,19 @@ authenticated in the current workspace.
 8. Configure `SIGNUP_RECOVERY_EMAIL_HMAC_SECRET_HEX`, `SIGNUP_RECOVERY_CODE_HMAC_SECRET_HEX`, and `NEXUS_BILLING_HMAC_KEY_ID`/`NEXUS_BILLING_HMAC_SECRET_HEX` as separate high-entropy secrets. Set `NEXUS_BILLING_HANDOFF_ENABLED=false` until Portal manager authentication, tenant authorization, the website's saved-binding comparison, and the frozen signature/replay contract all pass. Set `NEXUS_WORK_PORTAL_RETURN_URL` to the exact HTTPS Portal route. Set distinct `STRIPE_BILLING_PORTAL_PERIOD_END_CONFIGURATION_ID` and `STRIPE_BILLING_PORTAL_IMMEDIATE_CONFIGURATION_ID` values (`bpc_...`) in the same Stripe mode as the subscription. Inspect both configurations in Stripe: verify their `subscription_cancel.mode`, other enabled features, and customer-facing copy. Source validation of IDs does not verify configuration contents. Configure Resend `RESEND_API_KEY` and `PILOT_REQUEST_FROM` for verified-email recovery. Keep all secrets distinct by environment and signing purpose.
 9. Set and monitor `subscription_delivery_state.next_reconcile_at_ms` and `last_reconciliation_error`; alert on `portal_deliveries.state='rejected'`, oldest pending age, reconciliation errors, and Worker failures. A rejected row requires an operator to inspect the reason, fix the cause, and deliberately retry it; the transition is audited.
 
+## Public pilot-form abuse protection
+
+The legacy public `/api/pilot-request` form must not send email until the
+Cloudflare Pages project has a Turnstile site key and secret configured, and a
+dedicated D1 binding named `PILOT_REQUESTS_DB`. Register each public hostname
+used by the site in Turnstile; the server verifies the token's hostname and
+`pilot_request` action. The route limits requests to five per source IP per UTC
+hour, stores leads in D1, and fails closed if verification or the D1 binding is
+unavailable. It sends one internal notification only after verification and no
+longer emails the address typed into the form. Configure and verify these items
+in the Pages test environment first, then schedule any production change
+separately. Source edits do not change production settings.
+
 For a test preview, run Wrangler from this repository root so it sees the
 root `functions/` folder: `npx wrangler pages deploy amo-helix-nexus-landing --project-name amo-helix-website --branch=self-serve-test`.
 Cloudflare's dashboard drag-and-drop of the static folder omits Pages Functions.
